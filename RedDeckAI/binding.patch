@@ -1,0 +1,81 @@
+diff --git a/crates/jackdaw-env/src/gym.rs b/crates/jackdaw-env/src/gym.rs
+index ee59c48..2b5498c 100644
+--- a/crates/jackdaw-env/src/gym.rs
++++ b/crates/jackdaw-env/src/gym.rs
+@@ -14,7 +14,7 @@ use crate::mask::ActionMask;
+ 
+ /// The cards an entity-and-card type's entities are: the consumables for UseConsumable, the
+ /// pack's cards for PickPackCard.
+-fn entity_source(game: &Game, t: ActionType) -> Cards<'_> {
++pub(crate) fn entity_source(game: &Game, t: ActionType) -> Cards<'_> {
+     match t {
+         ActionType::UseConsumable => game.gs.areas.consumables(),
+         _ => game.gs.areas.pack_cards(),
+@@ -22,7 +22,7 @@ fn entity_source(game: &Game, t: ActionType) -> Cards<'_> {
+ }
+ 
+ /// Whether a selection for using entity `e` of `t` may hold hand card `j` ([`takes_card`]).
+-fn entity_takes(game: &Game, t: ActionType, e: usize, j: usize) -> bool {
++pub(crate) fn entity_takes(game: &Game, t: ActionType, e: usize, j: usize) -> bool {
+     match (entity_source(game, t).get(e), game.gs.areas.hand().get(j)) {
+         (Some(card), Some(target)) => takes_card(card, target),
+         _ => false,
+diff --git a/crates/jackdaw-env/src/lib.rs b/crates/jackdaw-env/src/lib.rs
+index a51dc60..16fbda4 100644
+--- a/crates/jackdaw-env/src/lib.rs
++++ b/crates/jackdaw-env/src/lib.rs
+@@ -25,6 +25,7 @@ pub mod env;
+ pub mod gym;
+ pub mod mask;
+ pub mod observation;
++pub mod red_deck;
+ #[allow(unsafe_code)]
+ mod pool;
+ pub mod reward;
+diff --git a/crates/jackdaw-py/src/lib.rs b/crates/jackdaw-py/src/lib.rs
+index e98f2bc..c182850 100644
+--- a/crates/jackdaw-py/src/lib.rs
++++ b/crates/jackdaw-py/src/lib.rs
+@@ -280,6 +280,42 @@ impl Game {
+         observation_to_py(py, obs)
+     }
+ 
++    /// 按训练包的动态布局编码五个实体区域和额外全局特征。
++    fn red_deck_observation(&mut self) -> (Vec<f32>, [usize; 5], Vec<f32>) {
++        use jackdaw_env::observation::{D_EXTRA_GLOBAL, D_GLOBAL, ENTITY_WIDTHS, encode_extra_global};
++        let gs = &self.inner.gs;
++        let a = &gs.areas;
++        let counts = [a.hand().len(), a.jokers().len(), a.consumables().len(),
++            a.shop_jokers().len() + a.shop_vouchers().len() + a.shop_booster().len(),
++            a.pack_cards().len()];
++        let padded = counts.map(|n| n.max(1));
++        let size = D_GLOBAL + padded.iter().zip(ENTITY_WIDTHS).map(|(n,w)| n*w).sum::<usize>();
++        let mut data = vec![0.0; size + 5];
++        self.encoder.encode_padded_v3(gs, padded, &mut data);
++        data.truncate(size);
++        let mut extra = vec![0.0; D_EXTRA_GLOBAL];
++        encode_extra_global(gs, &mut extra);
++        (data, counts, extra)
++    }
++
++    /// 按 BalatroBot 可执行动作计算训练掩码和实体经济特征。
++    fn red_deck_masks(&mut self, widths: [usize;5]) -> PyResult<(Vec<u8>, Vec<u8>, Vec<f32>)> {
++        let n = widths.iter().sum::<usize>();
++        let (mut types, mut entities, mut econ) = (vec![0;23], vec![0;23*n], vec![0.0;4*n]);
++        self.mask.compute(&self.inner, env::legality("balatrobot")?);
++        jackdaw_env::red_deck::encode(&self.inner, &self.mask, widths, &mut types, &mut entities, &mut econ);
++        Ok((types, entities, econ))
++    }
++
++    /// 单次自回归指牌，复用当前决策的掩码。
++    fn red_deck_pointer(&self, kind: usize, slot: usize, widths: [usize;5], selected: Vec<i32>) -> (Vec<u8>, bool, Vec<f32>) {
++        let mut cards = vec![0; widths[0]];
++        let mut stop = 0;
++        let mut preview = vec![0.0; (widths[0]+1)*12];
++        jackdaw_env::red_deck::pointer(&self.inner, &self.mask, kind, slot, widths, &selected, &mut cards, &mut stop, &mut preview);
++        (cards, stop != 0, preview)
++    }
++
+     /// The action mask (`jackdaw.env.action_space.get_action_mask`) of the current state.
+     ///
+     /// Returns ``(data, n_hand, entities, min_card_select, max_card_select, forced_card)``:

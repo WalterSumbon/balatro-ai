@@ -1,0 +1,33 @@
+{
+  "arch": "BalatroV4PointerNet",
+  "d_model": 256,
+  "n_layers": 6,
+  "n_heads": 4,
+  "d_ff": 704,
+  "rope_base": 100.0,
+  "num_value_bins": 128,
+  "vmin": -2.0,
+  "vmax": 12.0,
+  "use_stake_features": true,
+  "num_action_types": 23,
+  "num_center_keys": 299,
+  "obs_dims": {
+    "global": 235,
+    "extra_global": 116,
+    "hand_card": 15,
+    "joker": 15,
+    "consumable": 7,
+    "shop_item": 9,
+    "pack_card": 15,
+    "ent_econ": 4,
+    "card_preview": 12
+  },
+  "checkpoint_info": {
+    "source_update": 11800,
+    "deck": "b_red (Red Deck)",
+    "eval_512_gold_stake_win_rate": 0.6211,
+    "eval_512_gold_stake_mean_blinds": 20.77,
+    "eval_512_gold_stake_mean_ante": 7.5,
+    "eval_white_stake_win_rate": 0.9688
+  }
+}
