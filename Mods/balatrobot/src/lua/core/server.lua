@@ -93,7 +93,7 @@ end
 ---@return boolean success
 function BB_SERVER.init()
   -- Create and bind server socket
-  local server, err = socket.tcp()
+  local server, err = socket.tcp4()
   if not server then
     sendErrorMessage("Failed to create socket: " .. tostring(err), "BB.SERVER")
     return false
@@ -103,6 +103,14 @@ function BB_SERVER.init()
   server:setoption("reuseaddr", true) ---@diagnostic disable-line: undefined-field
 
   local success, bind_err = server:bind(BB_SERVER.host, BB_SERVER.port)
+  if not success and bind_err == "address already in use" and not os.getenv("BALATROBOT_PORT") then
+    success, bind_err = server:bind(BB_SERVER.host, 0)
+    if success then
+      local _,port = server:getsockname()
+      BB_SERVER.port = tonumber(port)
+      BB_SETTINGS.port = BB_SERVER.port
+    end
+  end
   if not success then
     sendErrorMessage("Failed to bind to port " .. BB_SERVER.port .. ": " .. tostring(bind_err), "BB.SERVER")
     return false

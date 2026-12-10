@@ -2,6 +2,7 @@
 
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -54,7 +55,27 @@ def main():
         venv.EnvBuilder(with_pip=True).create(env)
         install(python)
         marker.touch()
-    os.execv(str(python), [str(python), str(ROOT / "autoplay.py"), *sys.argv[1:]])
+    if sys.platform == "darwin":
+        save = Path.home() / "Library/Application Support/Balatro"
+    elif os.name == "nt":
+        save = Path(os.environ["APPDATA"]) / "Balatro"
+    else:
+        save = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share")) / "love/Balatro"
+    if "--save-dir" in sys.argv:
+        save = Path(sys.argv[sys.argv.index("--save-dir") + 1]).expanduser()
+    save.mkdir(parents=True, exist_ok=True)
+    log = save / "red-ai-worker.log"
+    if os.name == "nt":
+        command = subprocess.list2cmdline([str(python), str(ROOT / "companion.py")])
+        (save / "red-ai-worker.cmd").write_text(
+            f'@echo off\n{command} --port %1 >> "{log}" 2>&1\n', encoding="mbcs"
+        )
+    else:
+        command = shlex.join([str(python), str(ROOT / "companion.py")])
+        (save / "red-ai-worker.sh").write_text(
+            f'#!/bin/sh\nexec {command} --port "$1" >> {shlex.quote(str(log))} 2>&1\n'
+        )
+    print(f"游戏内 AI 已配置到 {save}")
 
 
 if __name__ == "__main__":

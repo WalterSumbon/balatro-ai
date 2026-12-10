@@ -78,3 +78,5 @@ love.update = function(dt) ---@diagnostic disable-line: duplicate-set-field
 end
 
 sendInfoMessage("BalatroBot loaded - version " .. SMODS.current_mod.version, "BB.BALATROBOT")
+
+assert(SMODS.load_file("src/lua/red_ai/panel.lua"))()

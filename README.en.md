@@ -1,4 +1,4 @@
-> Download the player bundle from https://github.com/WalterSumbon/balatro-ai/releases/latest, follow this README to install Lovely, Steamodded, the bundled BalatroBot and the local AI for my Steam copy of Balatro, verify that the weights load, and tell me how to start autoplay on a fresh Red Deck run.
+> Download https://github.com/WalterSumbon/balatro-ai/releases/latest/download/balatro-ai-player.zip and follow the bundled README to install Lovely, Steamodded and the local AI for my Steam copy of Balatro, verify the weights, and launch the game so I can switch between Off, Manual and Autoplay during a Red Deck run.
 
 # Balatro AI
 
@@ -8,27 +8,32 @@ A reinforcement learning agent plays a Red Deck run from blind selection through
 
 ## Install
 
-1. Download **balatro-ai-player.zip** from the release and extract it to a writable directory. Keep `Mods`, `RedDeckAI` and `balatro_v4_mod_bundle` side by side. The archive includes the weights. [Download the player bundle](https://github.com/WalterSumbon/balatro-ai/releases/latest/download/balatro-ai-player.zip)
+1. Extract the player bundle to a permanent location and keep `Mods`, `RedDeckAI` and `balatro_v4_mod_bundle` side by side.
 2. Install Lovely and Steamodded for Steam Balatro 1.0.1o. Copy the bundled `Mods/balatrobot` directory into the game's Mods directory. The bundle includes BalatroBot v1.5.2. The upstream lockstep bridge uses Lovely 0.9.0 and Steamodded 1.0.0~BETA-1503a as its reference configuration. [Lovely setup](https://github.com/ethangreen-dev/lovely-injector#manual-installation) · [Steamodded setup](https://github.com/Steamodded/smods/wiki) · [Platform-specific Mods directories](https://coder.github.io/balatrobot/latest/installation/)
 3. Install Python 3.12 or 3.13. Apple Silicon Macs use the bundled engine wheel. Windows, Linux and Intel Macs build the engine from a pinned commit and require Git, Rust via rustup, and native C/C++ build tools. The first launch downloads dependencies.
 
-Run both commands from the extracted directory. The first installs dependencies into a dedicated environment and prints the launcher options. The second runs CPU inference with the bundled weights.
+Run both commands from the extracted directory. The first installs dependencies into a dedicated environment and configures the in-game launcher. The second runs CPU inference with the bundled weights.
 
 | Platform | Prepare the environment | Verify the weights |
 |---|---|---|
-| macOS / Linux | `python3.13 RedDeckAI/launch.py --help` | `RedDeckAI/.venv/bin/python balatro_v4_mod_bundle/inference_example.py` |
-| Windows PowerShell | `py -3.13 RedDeckAI/launch.py --help` | `& .\RedDeckAI\.venv\Scripts\python.exe .\balatro_v4_mod_bundle\inference_example.py` |
+| macOS / Linux | `python3.13 RedDeckAI/launch.py` | `RedDeckAI/.venv/bin/python balatro_v4_mod_bundle/inference_example.py` |
+| Windows PowerShell | `py -3.13 RedDeckAI/launch.py` | `& .\RedDeckAI\.venv\Scripts\python.exe .\balatro_v4_mod_bundle\inference_example.py` |
 
 For Python 3.12, replace `3.13` with `3.12` in the first command.
 
-## Start autoplay
+## In-game controls
 
-Launch the game with Lovely. On a **fully unlocked profile**, choose the Red Deck and your preferred stake. Leave the game at the **first Small Blind selection screen of Ante 1** and run the launcher from the extracted directory.
+Launch with Lovely and open a Red Deck run on a fully unlocked profile. Use the three buttons at the upper right.
 
-- macOS / Linux: `python3.13 RedDeckAI/launch.py`
-- Windows: `py -3.13 RedDeckAI/launch.py`
+- **关闭 (Off)** is the default. Hides the suggestion and stops autoplay.
+- **手动 (Manual)** shows the suggested move. The player takes every action. Hand positions count from one, left to right.
+- **托管 (Autoplay)** shows the suggestion and executes it after a short delay. Switch modes to cancel a pending move.
 
-The terminal shows each action. Press Ctrl+C to stop issuing actions. An action already submitted can finish. Start a fresh run to attach again. BalatroBot listens on `127.0.0.1:12346`. Use vanilla gameplay rules and a fully unlocked card pool so the live game and engine stay in sync. [Bridge compatibility](https://tylerflar.com/jackdaw-balatro/live)
+The game starts local inference on demand. Switch modes during an existing run to get advice from the current position.
+
+## TODO
+
+- Estimate the chance of winning from the current position.
 
 ## Performance and verification
 
@@ -41,4 +46,4 @@ The bundled checkpoint is training update 11800. Training is ongoing. In separat
 
 ## Implementation
 
-BalatroBot executes actions in the game. The Python controller derives observations from a Jackdaw run with the same seed and compares game state after each action. The model uses per-card score previews with chance rolls set to their lowest outcome. The bridge filters actions that BalatroBot cannot execute, including rerolling the boss and buying and immediately using a consumable. [Controller](RedDeckAI/autoplay.py) · [BalatroBot](https://github.com/coder/balatrobot) · [Jackdaw](https://github.com/TylerFlar/jackdaw-balatro)
+BalatroBot executes actions in the game. The in-game panel exports the current position to Jackdaw for inference, including when the player resumes a saved run. The model uses per-card score previews with chance rolls set to their lowest outcome. The bridge filters actions that BalatroBot cannot execute, including rerolling the boss and buying and immediately using a consumable. [Controller](RedDeckAI/autoplay.py) · [BalatroBot](https://github.com/coder/balatrobot) · [Jackdaw](https://github.com/TylerFlar/jackdaw-balatro)
