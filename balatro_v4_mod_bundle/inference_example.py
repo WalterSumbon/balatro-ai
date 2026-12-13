@@ -77,7 +77,7 @@ class BalatroV4Agent:
                 - global:        (235,) float32
                 - extra_global:  (116,) float32
                 - hand_card:     (H, 15) float32  (H >= 1，空手牌时可填全 0 且 entity_counts[0]=0)
-                - joker:         (J, 15) float32  (J >= 1)
+                - joker:         (J, 19) float32  (J >= 1)
                 - consumable:    (C, 7)  float32  (C >= 1)
                 - shop_item:     (S, 9)  float32  (S >= 1)
                 - pack_card:     (P, 15) float32  (P >= 1)
@@ -98,6 +98,7 @@ class BalatroV4Agent:
                 "entity_slot": int (0..E-1, 若该动作无实体目标则为 0),
                 "has_entity": bool,
                 "selected_cards": list[int] (手牌槽位索引 0..H-1，最多 5 张),
+                "win_probability": float (当前局面的预计通关率),
                 "value": float (模型对该局面的预期回报估计),
             }
         """
@@ -178,6 +179,7 @@ class BalatroV4Agent:
             "has_entity": has_ent,
             "selected_cards": selected_cards,
             "value": float(value[0].item()),
+            "win_probability": self.model.predict_win_prob(ctx)[0].item(),
         }
 
     @staticmethod

@@ -18,7 +18,7 @@ D_CONTENT = 34
 D_GLOBAL = 235
 D_EXTRA_GLOBAL = 116
 D_PLAYING_CARD = 15
-D_JOKER = 15
+D_JOKER = 19
 D_CONSUMABLE = 7
 D_SHOP = 9
 D_POINTER_PREVIEW = 12
@@ -264,6 +264,11 @@ class BalatroV4PointerNet(nn.Module):
             nn.SiLU(),
             nn.Linear(d_model // 2, num_value_bins),
         )
+        self.win_prob_head = nn.Sequential(
+            nn.Linear(d_model, d_model // 2),
+            nn.SiLU(),
+            nn.Linear(d_model // 2, 1),
+        )
         self._init_weights()
 
     def _init_weights(self) -> None:
@@ -479,6 +484,10 @@ class BalatroV4PointerNet(nn.Module):
         cat_nc = self.non_combat_cat_value_head(ctx)
         cat_logits = torch.where(is_combat.unsqueeze(-1), cat_c, cat_nc)
         return ctx, ent_tokens, value.float(), cat_logits.float()
+
+    def predict_win_prob(self, ctx: torch.Tensor) -> torch.Tensor:
+        """预测当前局面最终通关的概率。"""
+        return torch.sigmoid(self.win_prob_head(ctx).squeeze(-1).float())
 
     def score_type(self, ctx: torch.Tensor, type_mask: torch.Tensor) -> torch.Tensor:
         """Stage 1: 动作类型打分 (B, 23)。"""

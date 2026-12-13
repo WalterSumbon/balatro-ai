@@ -1,4 +1,4 @@
-"""安装本地推理依赖后启动托管。使用 Python 3.12 或 3.13 运行。"""
+"""安装本地推理依赖并配置游戏内启动器。使用 Python 3.12 或 3.13 运行。"""
 
 import os
 import platform
@@ -21,7 +21,8 @@ def run(*args):
 def install(python):
     """在独立环境中安装包含训练观测编码器的 Jackdaw。"""
     if sys.platform == "darwin" and platform.machine() == "arm64":
-        engine = next(ROOT.glob("jackdaw-*-arm64.whl"))
+        engine = next(ROOT.glob("jackdaw-*_arm64.whl"))
+        run(python, "-m", "pip", "install", "--force-reinstall", "--no-deps", engine)
         run(python, "-m", "pip", "install", engine, "torch", "httpx")
         return
     with tempfile.TemporaryDirectory() as tmp:
@@ -40,6 +41,10 @@ def install(python):
             source / "crates/jackdaw-env/src/observation.rs",
         )
         shutil.copyfile(
+            ROOT.parent / "balatro_v4_mod_bundle/reference/analysis.rs",
+            source / "crates/jackdaw-env/src/observation/analysis.rs",
+        )
+        shutil.copyfile(
             ROOT / "red_deck.rs", source / "crates/jackdaw-env/src/red_deck.rs"
         )
         run(python, "-m", "pip", "install", source, "torch", "httpx")
@@ -50,9 +55,12 @@ def main():
         sys.exit("请使用 Python 3.12 或 3.13 启动。")
     env = ROOT / ".venv"
     python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    marker = env / ("installed-" + REVISION)
+    marker = env / ("installed-u33550-" + REVISION)
     if not marker.exists():
-        venv.EnvBuilder(with_pip=True).create(env)
+        if not python.exists():
+            venv.EnvBuilder(with_pip=True).create(env)
+        elif subprocess.run([python, "-m", "pip", "--version"]).returncode:
+            run(python, "-m", "ensurepip")
         install(python)
         marker.touch()
     if sys.platform == "darwin":

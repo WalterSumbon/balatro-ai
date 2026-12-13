@@ -103,8 +103,7 @@ love.draw=function(...)
   if mode~=1 then
     local width=c*4.8
     local left=x+c*3-width
-    local supported=G.GAME.selected_back and G.GAME.selected_back.effect.center.key=="b_red"
-    local info=action or (supported and "等候当前局面" or "仅支持红牌组")
+    local info=action or (G.GAME.challenge and "仅支持普通牌局" or "等候当前局面")
     if love.thread.getChannel("red_ai_exit"):peek() then info="推理服务退出，请切换模式重试" end
     local _,lines=font:getWrap(info,width-s)
     local height=#lines*font:getHeight()+s

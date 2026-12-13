@@ -52,7 +52,7 @@ return function()
   if not G or G.STAGE~=G.STAGES.RUN or G.OVERLAY_MENU or not G.STATE_COMPLETE then return end
   local p=phase()
   local g=G.GAME
-  if not p or g.won or not g.selected_back or g.selected_back.effect.center.key~="b_red" then return end
+  if not p or g.won or not g.selected_back or g.challenge or g.selected_back.effect.center.key=="b_challenge" then return end
   if G.CONTROLLER and (G.CONTROLLER.locked or G.CONTROLLER.dragging and G.CONTROLLER.dragging.target) then return end
   local areas, maxid={},0
   for _,name in ipairs({"hand","jokers","consumables","shop_jokers","shop_vouchers","shop_booster","pack_cards","play","discard","deck"}) do
@@ -123,7 +123,7 @@ return function()
     table.sort(dealt)
     pack={kind=kind,choices_remaining=g.pack_choices,dealt=dealt,return_phase=G.shop and "shop" or "blind_select"}
   end
-  return {schema="jackdaw.snapshot/1",phase=p,run={back="b_red",seed=g.pseudorandom.seed,stake=g.stake,win_ante=g.win_ante,won=false},
+  return {schema="jackdaw.snapshot/1",phase=p,run={back=g.selected_back.effect.center.key,seed=g.pseudorandom.seed,stake=g.stake,win_ante=g.win_ante,won=false},
     areas=areas,game=game,current_round=cr,starting_params=start,round_resets=rr,
     round_bonus=fields(g.round_bonus,"discards next_hands"),modifiers=g.modifiers,hands=hands,blind=b,tags=tags,pack=pack,
     sets={banned_keys=keys(g.banned_keys),used_vouchers=keys(g.used_vouchers),pool_flags=g.pool_flags,

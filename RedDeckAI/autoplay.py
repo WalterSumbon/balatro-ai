@@ -1,4 +1,4 @@
-"""从第一底注开始，使用 BalatroBot 在本机托管一局红牌组。"""
+"""从第一底注开始，使用 BalatroBot 在本机托管一局原版牌组。"""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ ACTION_IDS = json.loads((BUNDLE / "id_mappings.json").read_text(encoding="utf-8"
 ]
 GROUPS = (
     ("hand_card", 15),
-    ("joker", 15),
+    ("joker", 19),
     ("consumable", 7),
     ("shop_item", 9),
     ("pack_card", 15),
@@ -120,13 +120,11 @@ def decide(agent, live, free_moves, carry):
     action = FactoredAction(
         kind, tuple(sorted(result["selected_cards"])) or None, index
     )
-    return action, factored_to_engine_action(action, game)
+    return action, factored_to_engine_action(action, game), result["win_probability"]
 
 
 def play(live):
-    """托管已接入的红牌组，记录每一步和终局。"""
-    if live.start_params["back"] != "b_red":
-        raise ValueError("请在红牌组的首个盲注选择界面启动托管")
+    """托管已接入的牌局，记录每一步和终局。"""
     agent = BalatroV4Agent(BUNDLE)
     agent.reset_episode()
     free_moves = 0
@@ -134,8 +132,8 @@ def play(live):
     logging.info("开始 %s", live.start_params)
     while not (live.done or live.game.won):
         start = time.monotonic()
-        factored, action = decide(agent, live, free_moves, carry)
-        logging.info("步 %d %s %s", live.steps + 1, live.game.phase.value, action)
+        factored, action, probability = decide(agent, live, free_moves, carry)
+        logging.info("步 %d %s %s 预计通关率 %.1f%%", live.steps + 1, live.game.phase.value, action, probability * 100)
         live.step(action)
         kind, idx = factored.action_type, factored.entity_target
         if 15 <= kind <= 20:

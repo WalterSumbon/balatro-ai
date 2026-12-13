@@ -33,10 +33,10 @@ index a51dc60..16fbda4 100644
  mod pool;
  pub mod reward;
 diff --git a/crates/jackdaw-py/src/lib.rs b/crates/jackdaw-py/src/lib.rs
-index e98f2bc..c182850 100644
+index e98f2bc..e74b6cc 100644
 --- a/crates/jackdaw-py/src/lib.rs
 +++ b/crates/jackdaw-py/src/lib.rs
-@@ -280,6 +280,42 @@ impl Game {
+@@ -280,6 +280,44 @@ impl Game {
          observation_to_py(py, obs)
      }
  
@@ -49,7 +49,9 @@ index e98f2bc..c182850 100644
 +            a.shop_jokers().len() + a.shop_vouchers().len() + a.shop_booster().len(),
 +            a.pack_cards().len()];
 +        let padded = counts.map(|n| n.max(1));
-+        let size = D_GLOBAL + padded.iter().zip(ENTITY_WIDTHS).map(|(n,w)| n*w).sum::<usize>();
++        let mut widths = ENTITY_WIDTHS;
++        widths[1] = jackdaw_env::observation::D_JOKER_V3;
++        let size = D_GLOBAL + padded.iter().zip(widths).map(|(n,w)| n*w).sum::<usize>();
 +        let mut data = vec![0.0; size + 5];
 +        self.encoder.encode_padded_v3(gs, padded, &mut data);
 +        data.truncate(size);

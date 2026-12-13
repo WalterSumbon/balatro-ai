@@ -1,4 +1,4 @@
-"""游戏内红牌组 AI 面板的本地推理服务。"""
+"""游戏内 AI 面板的本地推理服务。"""
 
 import argparse
 import logging
@@ -24,6 +24,9 @@ def load_position(snapshot):
                 snapshot[section][name] = {}
     if snapshot["modifiers"] == []:
         snapshot["modifiers"] = {}
+    # The Mouth 的首手尚未确定时，Balatro 用 false 表示空牌型。
+    if snapshot["blind"].get("mouth_hand") is False:
+        del snapshot["blind"]["mouth_hand"]
     return Game.from_dict(snapshot)
 
 
@@ -56,7 +59,7 @@ def describe(method, params):
 
 
 def next_move(agent, game, stake, memory):
-    factored, action = decide(agent, Position(game,stake), *memory)
+    factored, action, probability = decide(agent, Position(game,stake), *memory)
     kind, idx = factored.action_type, factored.entity_target
     count, carry = memory
     count = count + int((kind,idx) != carry) if 15 <= kind <= 20 else 0
@@ -65,7 +68,7 @@ def next_move(agent, game, stake, memory):
         carry = (kind,idx-1)
     elif kind in (16,18):
         carry = (kind,idx+1)
-    return action, (count,carry)
+    return action, (count,carry), probability
 
 
 def serve(port):
@@ -89,9 +92,9 @@ def serve(port):
             continue
         try:
             game = load_position(snapshot)
-            action, memory = next_move(agent, game, snapshot["run"]["stake"], memory)
+            action, memory, probability = next_move(agent, game, snapshot["run"]["stake"], memory)
             method, args = game.bot_request(action)
-            label = describe(method, args)
+            label = f"{describe(method, args)}\n预计通关率  {probability:.1%}"
             rpc.handle("red_ai_info", dict(revision=revision, action=label))
             if state["mode"] == 3:
                 time.sleep(.8)

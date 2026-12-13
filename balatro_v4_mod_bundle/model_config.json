@@ -15,7 +15,7 @@
     "global": 235,
     "extra_global": 116,
     "hand_card": 15,
-    "joker": 15,
+    "joker": 19,
     "consumable": 7,
     "shop_item": 9,
     "pack_card": 15,
@@ -23,11 +23,19 @@
     "card_preview": 12
   },
   "checkpoint_info": {
-    "source_update": 11800,
-    "deck": "b_red (Red Deck)",
-    "eval_512_gold_stake_win_rate": 0.6211,
-    "eval_512_gold_stake_mean_blinds": 20.77,
-    "eval_512_gold_stake_mean_ante": 7.5,
-    "eval_white_stake_win_rate": 0.9688
+    "source_update": 33550,
+    "weights": "EMA BF16",
+    "decks": "all 15 standard decks",
+    "stakes": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "win_prob_head": true
   }
 }

@@ -26,11 +26,13 @@ pub fn encode(
 
     // Per-entity economy features: [log_cost/5, log_sell/5, spendable_ratio, affordable]
     let dollars = gs.dollars;
-    let max_interest = (gs.interest_cap / 5.0).floor().max(0.0);
-    let interest = (dollars.max(0.0) / 5.0).floor().min(max_interest);
+    let interest = crate::observation::interest_units(gs, dollars);
     let spendable = (dollars - interest * 5.0).max(0.0);
 
     for (i, c) in areas.jokers().iter().take(max_counts[1]).enumerate() {
+        if c.facing == jackdaw_core::card::Facing::Back {
+            continue;
+        }
         let b = (off_joker + i) * 4;
         econ[b + 1] = ((1.0 + c.sell_cost.max(0.0)).ln() / 5.0) as f32;
     }

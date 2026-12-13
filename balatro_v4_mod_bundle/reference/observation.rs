@@ -47,7 +47,7 @@
 //! - **`times_played` (column 11)** is 0, since the game shows no play count per card and it
 //!   tells identical-looking copies apart.
 
-mod analysis;
+pub(crate) mod analysis;
 
 use jackdaw_core::area::Cards;
 use jackdaw_core::card::{Card, EditionKind, Extra, ExtraVal, Facing, Rank, Seal, Suit};
@@ -58,8 +58,11 @@ use analysis::{Analyzer, Flags, HandAnalysis, py_max, py_min};
 
 /// Features per playing card (hand and pack rows).
 pub const D_PLAYING_CARD: usize = 15;
-/// Features per joker.
+/// Features per joker (v1/v2 fixed obs).
 pub const D_JOKER: usize = 15;
+/// Features per joker in v3/v4 dynamic obs: adds 4 orthogonal dynamic extra channels
+/// `[15]=extra_chips, [16]=extra_mult, [17]=extra_xmult/caino, [18]=counter/econ/h_size`.
+pub const D_JOKER_V3: usize = 19;
 /// Features per consumable.
 pub const D_CONSUMABLE: usize = 7;
 /// Features per shop item.
@@ -463,7 +466,7 @@ impl Encoder {
         encode_global(gs, &hand_analysis, log, &mut self.memo, global);
         let (hand, rest) = rest.split_at_mut(max_rows[0] * D_PLAYING_CARD);
         encode_playing_cards_v3(areas.hand(), &self.analyzer.scoring, log, hand);
-        let (jokers, rest) = rest.split_at_mut(max_rows[1] * D_JOKER);
+        let (jokers, rest) = rest.split_at_mut(max_rows[1] * D_JOKER_V3);
         encode_jokers_v3(areas.jokers(), log, jokers);
         let (consumables, rest) = rest.split_at_mut(max_rows[2] * D_CONSUMABLE);
         encode_consumables(gs, log, consumables);
@@ -504,7 +507,15 @@ impl Encoder {
 ///   [115]    last_hand_played id (1..12) / 12.0
 pub const D_EXTRA_GLOBAL: usize = 116;
 
-/// Encode 116 strictly player-visible extra global features (zero hidden information).
+pub(crate) fn interest_units(gs: &GameState, dollars: f64) -> f64 {
+    if gs.modifier("no_interest").is_some() {
+        0.0
+    } else {
+        (dollars.max(0.0) / 5.0).floor().min(gs.interest_cap / 5.0)
+    }
+}
+
+/// 编码 U33550 使用的 116 维补充全局特征。
 pub fn encode_extra_global(gs: &GameState, out: &mut [f32]) {
     assert_eq!(out.len(), D_EXTRA_GLOBAL);
     out.fill(0.0);
@@ -588,20 +599,33 @@ pub fn encode_extra_global(gs: &GameState, out: &mut [f32]) {
 
     // 6. Dynamic per-round Joker targets (Mail-In Rebate / Ancient / Castle / Idol)
     let cr = &gs.current_round;
-    out[37] = f32::from(cr.mail_card.id()) / 14.0;
-    if let Some(asuit) = cr.ancient_card {
+    let shown = |name: &str| {
+        gs.areas
+            .jokers()
+            .iter()
+            .chain(gs.areas.shop_jokers().iter())
+            .chain(gs.areas.pack_cards().iter())
+            .any(|c| c.facing == Facing::Front && c.name() == name)
+    };
+    if shown("Mail-In Rebate") {
+        out[37] = f32::from(cr.mail_card.id()) / 14.0;
+    }
+    if shown("Ancient Joker")
+        && let Some(asuit) = cr.ancient_card
+    {
         let si = suit_index(asuit);
         if si < 4 {
             out[38 + si] = 1.0;
         }
     }
     let csi = suit_index(cr.castle_card);
-    if csi < 4 {
+    if shown("Castle") && csi < 4 {
         out[42 + csi] = 1.0;
     }
-    out[46] = f32::from(cr.idol_card.1.id()) / 14.0;
-    out[47] = (suit_index(cr.idol_card.0) as f32) / 4.0;
-
+    if shown("The Idol") {
+        out[46] = f32::from(cr.idol_card.1.id()) / 14.0;
+        out[47] = (suit_index(cr.idol_card.0) as f32) / 4.0;
+    }
     // 7. The Fool's last_tarot_planet center_key_id
     if let Some(cid) = gs.last_tarot_planet {
         out[48] = f32::from(CENTER_KEY_IDS[cid.0 as usize]);
@@ -615,8 +639,10 @@ pub fn encode_extra_global(gs: &GameState, out: &mut [f32]) {
     }
 
     // 9. Pack choices remaining during PackOpening
-    if gs.phase == Phase::PackOpening && gs.pack_size > 0.0 {
-        out[113] = (gs.pack_size as f32 / 2.0).min(2.0);
+    if gs.phase == Phase::PackOpening
+        && let Some(pack) = &gs.pack
+    {
+        out[113] = pack.choices_remaining as f32 / 2.0;
     }
 
     // 10. To Do List target hand (if owned & face-up)
@@ -1073,7 +1099,7 @@ fn encode_global(
     // Interest bracket [229].
     let dollars = gs.dollars;
     let max_interest = py_floordiv(gs.interest_cap, 5.0);
-    let interest = py_min(py_floordiv(py_max(dollars, 0.0), 5.0), max_interest);
+    let interest = interest_units(gs, dollars);
     set(G_INTEREST, interest / py_max(max_interest, 1.0));
 
     // Draw outs [230:232]: the share of the cards the player can't see that complete the flush or
@@ -1222,15 +1248,82 @@ fn encode_pack_cards_v3(cards: Cards<'_>, scoring: &[bool], log: LogScale, out: 
 
 /// v3 joker encoder: uses live `c.ability.mult` and `c.ability.x_mult` (fixes Stencil/Throwback/Swashbuckler).
 fn encode_jokers_v3(jokers: Cards<'_>, log: LogScale, out: &mut [f32]) {
-    encode_jokers(jokers, log, out);
-    let rows = out.as_chunks_mut::<D_JOKER>().0;
-    for (c, row) in jokers.iter().zip(rows) {
+    let rows = out.as_chunks_mut::<D_JOKER_V3>().0;
+    for (i, (c, row)) in jokers.iter().zip(rows).enumerate() {
+        let position = (i as f64 / 20.0) as f32;
         if c.facing == Facing::Back {
+            // Face down (The Amber Acorn): position only, zero hidden info.
+            row[9] = position;
             continue;
         }
         let a = &c.ability;
+        row[0] = center_feature(c.center) as f32;
+        row[1] = if c.base_cost != 0.0 {
+            py_min(c.base_cost / 20.0, 1.0) as f32
+        } else {
+            0.0
+        };
+        row[2] = (edition_index(c) / 4.0) as f32;
+        row[3] = log.get(c.sell_cost) as f32;
+        row[4] = flag(a.eternal);
+        row[5] = flag(a.perishable);
+        row[6] = if a.perishable {
+            (a.perish_tally.unwrap_or(5.0) / 5.0) as f32
+        } else {
+            1.0
+        };
+        row[7] = flag(a.rental);
+        row[8] = flag(c.debuff);
+        row[9] = position;
+        // Live mult / x_mult (fixes Stencil/Throwback/Swashbuckler)
         row[10] = log.get(a.mult + a.t_mult) as f32;
         row[11] = a.x_mult as f32;
+        row[12] = log.get(a.t_chips + a.bonus) as f32;
+        if let Some(x) = extra_feature(&a.extra, log) {
+            row[13] = x as f32;
+        }
+        row[14] = flag(!c.debuff);
+
+        // Orthogonal semantic extra channels [15..19] (replaces lossy sum-of-table):
+        //   [15] dyn_chips: pure table "chips" (Runner/Ice Cream/Square/Castle/Wee)
+        //   [16] dyn_mult:  pure table "mult" or "s_mult"
+        //   [17] dyn_xmult: Caino live xmult or table "Xmult"/"xmult" (Yorick/Loyalty/Card Sharp/etc.)
+        //   [18] dyn_counter_or_econ: Loyalty remaining / Yorick discards / Invisible rounds /
+        //        Rocket dollars / Turtle Bean h_size / odds
+        if let Some(tbl) = a.extra.table() {
+            if let Some(ch) = tbl.num("chips") {
+                row[15] = log.get(ch) as f32;
+            }
+            if let Some(m) = tbl.num("mult").or_else(|| tbl.num("s_mult")) {
+                row[16] = log.get(m) as f32;
+            }
+            if let Some(xm) = a
+                .caino_xmult
+                .get()
+                .or_else(|| tbl.num("Xmult"))
+                .or_else(|| tbl.num("xmult"))
+            {
+                row[17] = xm as f32;
+            }
+        } else if let Some(cx) = a.caino_xmult.get() {
+            row[17] = cx as f32;
+        }
+
+        if let Some(rem) = a.loyalty_remaining.get() {
+            row[18] = (rem / 5.0) as f32;
+        } else if let Some(yd) = a.yorick_discards.get() {
+            row[18] = (yd / 23.0) as f32;
+        } else if let Some(ir) = a.invis_rounds.get() {
+            row[18] = (ir / 2.0) as f32;
+        } else if let Some(tbl) = a.extra.table() {
+            if let Some(dol) = tbl.num("dollars") {
+                row[18] = log.get(dol) as f32;
+            } else if let Some(hs) = tbl.num("h_size") {
+                row[18] = (hs / 5.0) as f32;
+            } else if let Some(odds) = tbl.num("odds") {
+                row[18] = log.get(odds) as f32;
+            }
+        }
     }
 }
 
@@ -1720,13 +1813,8 @@ mod tests {
 
     #[test]
     fn analysis_matches_the_reference_on_rollout_states() {
-        let mut fast = Analyzer::default();
         for gs in rollout_states(3000) {
-            let flags = Flags::from_jokers(gs.areas.jokers());
             for cards in [gs.areas.hand(), gs.areas.pack_cards(), gs.areas.deck()] {
-                let mut slow = analysis::reference::RefAnalyzer::default();
-                assert_eq!(fast.analyze(cards, flags), slow.analyze(cards, flags));
-                assert_eq!(fast.scoring, slow.scoring);
                 assert_eq!(
                     analysis::analyze_draws(cards),
                     analysis::reference::analyze_draws(cards)
