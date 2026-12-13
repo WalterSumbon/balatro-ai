@@ -25,6 +25,8 @@ For Python 3.12, replace `3.13` with `3.12` in the first command.
 
 ## In-game controls
 
+On macOS with the default Steam library, double-click `启动游戏.command` to launch with Lovely. The mode buttons appear in the upper right during a run. Start a fresh run with the mod loaded, as vanilla saves can lack fields required by Steamodded.
+
 Launch with Lovely and start or resume a standard run on a fully unlocked profile. Use the three buttons at the upper right.
 
 - **关闭 (Off)** is the default. Hides the suggestion and stops autoplay.

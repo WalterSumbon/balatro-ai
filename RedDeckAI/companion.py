@@ -27,6 +27,18 @@ def load_position(snapshot):
     # The Mouth 的首手尚未确定时，Balatro 用 false 表示空牌型。
     if snapshot["blind"].get("mouth_hand") is False:
         del snapshot["blind"]["mouth_hand"]
+    # 读档会恢复旧牌的 sort_id，游戏发号器却从本次进程的计数继续。
+    # 先保留手牌编号供卡包 dealt 引用，其他冲突只在引擎快照内重新编号。
+    areas = snapshot["areas"]
+    seen = set()
+    sim = snapshot["sim"]
+    for area in ("hand", "deck", "discard", "play", "jokers", "consumables",
+                 "shop_jokers", "shop_vouchers", "shop_booster", "pack_cards"):
+        for card in areas[area]:
+            if card["sort_id"] in seen:
+                card["sort_id"] = sim["next_sort_id"]
+                sim["next_sort_id"] += 1
+            seen.add(card["sort_id"])
     return Game.from_dict(snapshot)
 
 
