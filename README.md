@@ -1,46 +1,52 @@
-> 请下载 https://github.com/WalterSumbon/balatro-ai/releases/latest/download/balatro-ai-player.zip 并按包内 README 为我的 Steam 版 Balatro 安装 Lovely、Steamodded 和本地 AI，验证权重后启动游戏，让我在游戏内切换手动建议和托管并查看预计通关率。
-
 # Balatro AI
 
-[English](README.en.md)
+[简体中文](README.zh-CN.md)
 
-支持原版 **15 个牌组、8 个注级**。AI 可以建议下一步动作，也可以自动选盲注、出牌、弃牌、逛商店和开卡包。手动和托管模式都显示当前局面的预计通关率。推理在本机 CPU 上运行。
+Play all **15 standard decks and eight stakes** with move suggestions or autoplay. Both modes show the estimated chance of winning from the current position. Inference runs locally on CPU.
 
-## 安装
+## Install
 
-1. 解压玩家安装包并保留在固定位置，保持 `Mods`、`RedDeckAI` 和 `balatro_v4_mod_bundle` 三个目录相邻。
-2. 在 Steam 版 Balatro 1.0.1o 上安装 Lovely 和 Steamodded，再将包内的 `Mods/balatrobot` 复制到游戏的 Mods 目录。上游锁步桥接的参考组合是 Lovely 0.9.0 和 Steamodded 1.0.0~BETA-1503a。[Lovely 安装](https://github.com/ethangreen-dev/lovely-injector#manual-installation) · [Steamodded 安装](https://github.com/Steamodded/smods/wiki) · [各平台 Mods 目录](https://coder.github.io/balatrobot/latest/installation/)
-3. 安装 Python 3.12 或 3.13。Apple Silicon macOS 随包提供编译好的引擎。Windows、Linux 和 Intel Mac 会从固定提交编译引擎，需先安装 Git、Rust（使用 rustup）及平台 C/C++ 构建工具。首次运行需要网络下载依赖。
+Copy this prompt into your AI agent to install the mod.
 
-从旧版升级时，请同时替换 Mod、模型和推理代码，再运行下方安装命令以更新引擎。
+```text
+Download https://github.com/WalterSumbon/balatro-ai/releases/latest/download/balatro-ai-player.zip and follow the bundled README to install Lovely, Steamodded and the local AI for my Steam copy of Balatro, verify the weights, and launch the game so I can switch between Off, Manual and Autoplay and see the estimated win probability on any standard deck.
+```
 
-在解压目录执行对应命令。第一条会建立独立 Python 环境并安装依赖，配置游戏内启动器后退出。第二条使用包内权重在 CPU 上跑一次推理示例。
+### Manual installation
 
-| 平台 | 准备推理环境 | 验证权重 |
+1. Extract the player bundle to a permanent location and keep `Mods`, `RedDeckAI` and `balatro_v4_mod_bundle` side by side.
+2. Install Lovely and Steamodded for Steam Balatro 1.0.1o. Copy the bundled `Mods/balatrobot` directory into the game's Mods directory. The upstream lockstep bridge uses Lovely 0.9.0 and Steamodded 1.0.0~BETA-1503a as its reference configuration. [Lovely setup](https://github.com/ethangreen-dev/lovely-injector#manual-installation) · [Steamodded setup](https://github.com/Steamodded/smods/wiki) · [Platform-specific Mods directories](https://coder.github.io/balatrobot/latest/installation/)
+3. Install Python 3.12 or 3.13. Apple Silicon Macs use the bundled engine wheel. Windows, Linux and Intel Macs build the engine from a pinned commit and require Git, Rust via rustup, and native C/C++ build tools. The first launch downloads dependencies.
+
+When upgrading, replace the mod, weights and inference code together and rerun the installer to update the engine.
+
+Run both commands from the extracted directory. The first installs dependencies into a dedicated environment and configures the in-game launcher. The second runs CPU inference with the bundled weights.
+
+| Platform | Prepare the environment | Verify the weights |
 |---|---|---|
 | macOS / Linux | `python3.13 RedDeckAI/launch.py` | `RedDeckAI/.venv/bin/python balatro_v4_mod_bundle/inference_example.py` |
 | Windows PowerShell | `py -3.13 RedDeckAI/launch.py` | `& .\RedDeckAI\.venv\Scripts\python.exe .\balatro_v4_mod_bundle\inference_example.py` |
 
-安装 Python 3.12 时，将第一条命令中的 `3.13` 换成 `3.12`。
+For Python 3.12, replace `3.13` with `3.12` in the first command.
 
-## 游戏内操作
+## In-game controls
 
-macOS 默认 Steam 安装路径下，双击包内的 `启动游戏.command` 启动 Lovely。进入牌局后，右上角会出现模式按钮。建议从带 Mod 的游戏中新开一局，原版存档可能缺少 Steamodded 需要的字段。
+On macOS with the default Steam library, double-click `启动游戏.command` to launch with Lovely. The mode buttons appear in the upper right during a run. Start a fresh run with the mod loaded, as vanilla saves can lack fields required by Steamodded.
 
-用 Lovely 启动游戏，在全解锁档案上打开任意原版牌组的普通牌局。点击右上角切换模式，默认关闭。
+Launch with Lovely and start or resume a standard run on a fully unlocked profile. Use the three buttons at the upper right.
 
-- **关闭**：隐藏建议，停止自动操作。
-- **手动**：显示 AI 建议和预计通关率。手牌从左到右编号，第一张为 1，由玩家执行动作。
-- **托管**：显示同一条建议，稍后自动执行。切回手动或关闭可撤销尚未提交的动作。
+- **关闭 (Off)** is the default. Hides the suggestion and stops autoplay.
+- **手动 (Manual)** shows the suggested move and win probability. The player takes every action. Hand positions count from one, left to right.
+- **托管 (Autoplay)** shows the suggestion and executes it after a short delay. Switch modes to cancel a pending move.
 
-推理进程由游戏按需启动。可在已有牌局中切换模式，建议随局面更新。
+The game starts local inference on demand. Switch modes during an existing run to get advice from the current position.
 
-## 模型与验证
+## Model and testing
 
-U33550 使用 BF16 EMA 权重。胜率头根据当前局面预测最终通关概率，随局面更新。预测准确度尚未单独评测。
+U33550 uses BF16 EMA weights. A dedicated prediction head estimates the probability of winning from the current position. Its calibration has yet to be evaluated.
 
-在使用 Steam 版游戏 Lua 代码的无窗口环境中，全部 120 种牌组和注级组合都通过了盲注选择界面和首手推理测试，并执行了首手动作。另用等离子牌组金注跑完一局。其他平台的图形界面尚待验证。
+Headless tests using the Steam game’s Lua code covered blind selection, first-hand inference and action execution for all 120 deck and stake combinations. A separate Gold Stake Plasma Deck run reached the end of the game. Graphical testing on other platforms is pending.
 
-## 实现
+## Implementation
 
-游戏端复用 BalatroBot，游戏内面板读取当前局面并导入 Jackdaw，供 Python 端计算模型观测。模型使用按最低随机结果计分的逐牌预览。实机动作集合受 BalatroBot 接口限制，包括屏蔽重掷 Boss 和购买后立即使用。[托管代码](RedDeckAI/autoplay.py) · [BalatroBot](https://github.com/coder/balatrobot) · [Jackdaw](https://github.com/TylerFlar/jackdaw-balatro)
+BalatroBot executes actions in the game. The in-game panel exports the current position to Jackdaw for inference, including when the player resumes a saved run. The model uses per-card score previews with chance rolls set to their lowest outcome. The bridge filters actions that BalatroBot cannot execute, including rerolling the boss and buying and immediately using a consumable. [Controller](RedDeckAI/autoplay.py) · [BalatroBot](https://github.com/coder/balatrobot) · [Jackdaw](https://github.com/TylerFlar/jackdaw-balatro)
