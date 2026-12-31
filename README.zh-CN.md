@@ -50,3 +50,21 @@ U33550 使用 BF16 EMA 权重。胜率头根据当前局面预测最终通关概
 ## 实现
 
 游戏端复用 BalatroBot，游戏内面板读取当前局面并导入 Jackdaw，供 Python 端计算模型观测。模型使用按最低随机结果计分的逐牌预览。实机动作集合受 BalatroBot 接口限制，包括屏蔽重掷 Boss 和购买后立即使用。[托管代码](RedDeckAI/autoplay.py) · [BalatroBot](https://github.com/coder/balatrobot) · [Jackdaw](https://github.com/TylerFlar/jackdaw-balatro)
+
+## 许可证与引用
+
+Balatro AI 是一个个人兴趣项目。本仓库中由作者创作的代码及发布的 U33550 模型权重（[`model_ema.pt`](balatro_v4_mod_bundle/model_ema.pt)）采用 [MIT 许可证](LICENSE)。欢迎用于个人娱乐、科研和商业用途，包括微调、蒸馏、使用自对弈数据或模型输出训练其他模型、二次开发，以及公开独立编写的代码、实验结果、增量参数或完整的微调权重。再分发许可涵盖的材料时，请保留相应的版权声明和许可证。
+
+第三方组件继续遵循其原有许可证，包括 [BalatroBot](Mods/balatrobot/LICENSE) 和 [Jackdaw](RedDeckAI/LICENSE-Jackdaw)。此许可仅涵盖项目作者有权授权的内容。
+
+发布衍生项目时，请注明原作者夏寒及 Balatro AI 项目链接。如在科研中使用本项目或模型，请引用 [CITATION.cff](CITATION.cff)：
+
+```bibtex
+@software{xia2026balatroai,
+  author  = {夏寒},
+  title   = {Balatro AI},
+  year    = {2026},
+  version = {0.3.1},
+  url     = {https://github.com/WalterSumbon/balatro-ai}
+}
+```

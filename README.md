@@ -50,3 +50,21 @@ Headless tests using the Steam game’s Lua code covered blind selection, first-
 ## Implementation
 
 BalatroBot executes actions in the game. The in-game panel exports the current position to Jackdaw for inference, including when the player resumes a saved run. The model uses per-card score previews with chance rolls set to their lowest outcome. The bridge filters actions that BalatroBot cannot execute, including rerolling the boss and buying and immediately using a consumable. [Controller](RedDeckAI/autoplay.py) · [BalatroBot](https://github.com/coder/balatrobot) · [Jackdaw](https://github.com/TylerFlar/jackdaw-balatro)
+
+## License and citation
+
+Balatro AI is a personal hobby project. The original code and the U33550 model weights ([`model_ema.pt`](balatro_v4_mod_bundle/model_ema.pt)) published in this repository are released under the [MIT License](LICENSE). You are welcome to use them for personal, research, and commercial purposes, including fine-tuning, distillation, training on generated games or model outputs, developing new applications, and sharing independently written code, experimental results, parameter deltas, or full modified weights. Please retain the applicable copyright and license notices when redistributing covered material.
+
+Third-party components retain their own licenses, including [BalatroBot](Mods/balatrobot/LICENSE) and [Jackdaw](RedDeckAI/LICENSE-Jackdaw). This license covers only material for which the project author has the necessary rights.
+
+When sharing derivative work, please credit the original author, 夏寒, and link to Balatro AI. If you use this project or its model in your research, please cite [CITATION.cff](CITATION.cff):
+
+```bibtex
+@software{xia2026balatroai,
+  author  = {夏寒},
+  title   = {Balatro AI},
+  year    = {2026},
+  version = {0.3.1},
+  url     = {https://github.com/WalterSumbon/balatro-ai}
+}
+```

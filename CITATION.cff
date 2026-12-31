@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use Balatro AI, its model weights, or build upon this project in your research, please cite it as follows."
+type: software
+title: "Balatro AI"
+authors:
+  - family-names: "夏"
+    given-names: "寒"
+version: "0.3.1"
+date-released: 2026-12-13
+url: "https://github.com/WalterSumbon/balatro-ai"
+repository-code: "https://github.com/WalterSumbon/balatro-ai"
+license: MIT
