@@ -5,8 +5,8 @@ title: "Balatro AI"
 authors:
   - family-names: "Xia"
     given-names: "Han"
-version: "0.3.1"
-date-released: 2026-12-13
+version: "0.3.2"
+date-released: 2026-12-31
 url: "https://github.com/WalterSumbon/balatro-ai"
 repository-code: "https://github.com/WalterSumbon/balatro-ai"
 license: MIT

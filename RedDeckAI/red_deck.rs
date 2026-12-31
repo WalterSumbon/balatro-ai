@@ -255,8 +255,18 @@ pub fn pointer(
         }
     }
 
-    // 2. Exact incremental score preview for PlayHand (8d at offset [0..8], O(H) sims per step!)
+    // 2. Incremental score preview from public information (8d at offset [0..8]).
     if t == ActionType::PlayHand && game.gs.phase == Phase::SelectingHand {
+        // A live snapshot contains the true hidden cards and RNG. Rebuild once from
+        // the player's view, without a real-game shadow or seed. Normalize opaque
+        // card ids so they cannot influence the sampling. All candidates and STOP
+        // share the same deterministic hypothetical world.
+        let view = jackdaw_core::rebuild::without_ids(&game.player_view(0));
+        let Ok(rebuilt) = Game::from_player_view(&view, None, Some("BALATRO_PREVIEW_K0")) else {
+            // Fail closed: keep legality and structural guidance, leave score slots zero.
+            return;
+        };
+        let preview_game = rebuilt.game;
         let blind_chips = game.gs.blind.as_ref().map_or(0.0, |b| b.chips);
         let rem_chips = (blind_chips - game.gs.chips).max(1.0);
         let mut base_log_total = 0.0f64;
@@ -264,7 +274,7 @@ pub fn pointer(
         let eval_play = |cards: &[usize], out_slot: &mut [f32], base_log: f64| -> f64 {
             let mut sorted = cards.to_vec();
             sorted.sort_unstable();
-            let mut trial = game.clone();
+            let mut trial = preview_game.clone();
             trial.set_roll_bound(Some(RollBound::Low));
             if trial.step(&Action::PlayHand(sorted)).is_ok()
                 && let Some(sc_res) = trial.gs.sim.last_score
@@ -584,3 +594,4 @@ fn global_to_local_entity(
         _ => 0,
     }
 }
+

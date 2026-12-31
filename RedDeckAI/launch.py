@@ -12,41 +12,51 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 REVISION = "8a26e59a9675eb4bb63a3ae94ca9cf43f1e6e975"
+ENGINE_VERSION = "1.3.0+balatro.2"
 
 
 def run(*args):
     subprocess.run(args, check=True)
 
 
+def prepare_engine(source):
+    """Prepare the pinned upstream source identically for installers and release builds."""
+    run("git", "clone", "--no-checkout",
+        "https://github.com/TylerFlar/jackdaw-balatro.git", source)
+    run("git", "-C", source, "checkout", "--detach", REVISION)
+    run("git", "-C", source, "apply", ROOT / "binding.patch")
+    shutil.copyfile(
+        ROOT.parent / "balatro_v4_mod_bundle/reference/observation.rs",
+        source / "crates/jackdaw-env/src/observation.rs",
+    )
+    shutil.copyfile(
+        ROOT.parent / "balatro_v4_mod_bundle/reference/analysis.rs",
+        source / "crates/jackdaw-env/src/observation/analysis.rs",
+    )
+    shutil.copyfile(
+        ROOT / "red_deck.rs", source / "crates/jackdaw-env/src/red_deck.rs"
+    )
+    # Distinguish the patched wheel from the upstream and older Mod wheels.
+    metadata = source / "pyproject.toml"
+    original = metadata.read_text(encoding="utf-8")
+    expected = 'version = "1.3.0"'
+    if original.count(expected) != 1:
+        raise RuntimeError("Unexpected upstream engine version")
+    metadata.write_text(original.replace(expected, f'version = "{ENGINE_VERSION}"'),
+                        encoding="utf-8")
+
+
 def install(python):
-    """在独立环境中安装包含训练观测编码器的 Jackdaw。"""
+    """Install only the current patched engine, plus CPU inference dependencies."""
     if sys.platform == "darwin" and platform.machine() == "arm64":
-        engine = next(ROOT.glob("jackdaw-*_arm64.whl"))
-        run(python, "-m", "pip", "install", "--force-reinstall", "--no-deps", engine)
-        run(python, "-m", "pip", "install", engine, "torch", "httpx")
-        return
+        engine = next(ROOT.glob(f"jackdaw-{ENGINE_VERSION}-*_arm64.whl"), None)
+        if engine is not None:
+            run(python, "-m", "pip", "install", engine, "torch", "httpx")
+            run(python, "-m", "pip", "install", "--force-reinstall", "--no-deps", engine)
+            return
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "jackdaw"
-        run(
-            "git",
-            "clone",
-            "--no-checkout",
-            "https://github.com/TylerFlar/jackdaw-balatro.git",
-            source,
-        )
-        run("git", "-C", source, "checkout", "--detach", REVISION)
-        run("git", "-C", source, "apply", ROOT / "binding.patch")
-        shutil.copyfile(
-            ROOT.parent / "balatro_v4_mod_bundle/reference/observation.rs",
-            source / "crates/jackdaw-env/src/observation.rs",
-        )
-        shutil.copyfile(
-            ROOT.parent / "balatro_v4_mod_bundle/reference/analysis.rs",
-            source / "crates/jackdaw-env/src/observation/analysis.rs",
-        )
-        shutil.copyfile(
-            ROOT / "red_deck.rs", source / "crates/jackdaw-env/src/red_deck.rs"
-        )
+        prepare_engine(source)
         run(python, "-m", "pip", "install", source, "torch", "httpx")
 
 
@@ -55,7 +65,7 @@ def main():
         sys.exit("请使用 Python 3.12 或 3.13 启动。")
     env = ROOT / ".venv"
     python = env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    marker = env / ("installed-u33550-" + REVISION)
+    marker = env / ("installed-u33550-" + REVISION + "-" + ENGINE_VERSION)
     if not marker.exists():
         if not python.exists():
             venv.EnvBuilder(with_pip=True).create(env)

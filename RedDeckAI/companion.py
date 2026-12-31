@@ -8,6 +8,7 @@ import httpx
 from jackdaw.core import Game
 
 from autoplay import BUNDLE, BalatroV4Agent, LiveAdapter, LiveBackend, decide, torch
+from labels import describe
 
 
 def load_position(snapshot):
@@ -52,24 +53,6 @@ class Position(LiveAdapter):
         self._start = {"stake_level": stake}
 
 
-def describe(method, params):
-    names = {"select":"选择盲注", "skip":"跳过盲注", "play":"出牌", "discard":"弃牌",
-             "cash_out":"收取奖励", "next_round":"离开商店", "reroll":"刷新商店",
-             "buy":"购买", "sell":"出售", "use":"使用", "pack":"选取卡包内容", "rearrange":"调整顺序"}
-    areas = {"cards":"手牌", "card":"牌", "voucher":"优惠券", "pack":"补充包",
-             "joker":"小丑牌", "consumable":"消耗牌", "targets":"目标手牌",
-             "hand":"手牌", "jokers":"小丑牌", "consumables":"消耗牌"}
-    if method == "pack" and params.get("skip"):
-        return "跳过卡包"
-    details = []
-    for key, val in params.items():
-        if isinstance(val, bool):
-            continue
-        items = val if isinstance(val, list) else [val]
-        details.append(areas.get(key,key) + " " + "、".join(str(i+1) for i in items))
-    return " · ".join([names[method], *details])
-
-
 def next_move(agent, game, stake, memory):
     factored, action, probability = decide(agent, Position(game,stake), *memory)
     kind, idx = factored.action_type, factored.entity_target
@@ -107,7 +90,8 @@ def serve(port):
             action, memory, probability = next_move(agent, game, snapshot["run"]["stake"], memory)
             method, args = game.bot_request(action)
             label = f"{describe(method, args)}\n预计通关率  {probability:.1%}"
-            rpc.handle("red_ai_info", dict(revision=revision, action=label))
+            label_en = f"{describe(method, args, 'en')}\nEst. win chance  {probability:.1%}"
+            rpc.handle("red_ai_info", dict(revision=revision, action=label, action_en=label_en))
             if state["mode"] == 3:
                 time.sleep(.8)
                 rpc.handle("red_ai_act", dict(revision=revision, method=method, args=args))
@@ -115,7 +99,8 @@ def serve(port):
             raise
         except Exception as error:
             logging.exception("局面推理或动作执行失败")
-            rpc.handle("red_ai_info", dict(revision=revision, action="AI 暂停："+str(error)[:100]))
+            rpc.handle("red_ai_info", dict(revision=revision, action="AI 暂停："+str(error)[:100],
+                                           action_en="AI paused: "+str(error)[:100]))
 
 
 if __name__ == "__main__":

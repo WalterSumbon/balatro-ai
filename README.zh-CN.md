@@ -18,7 +18,7 @@
 
 1. 解压玩家安装包并保留在固定位置，保持 `Mods`、`RedDeckAI` 和 `balatro_v4_mod_bundle` 三个目录相邻。
 2. 在 Steam 版 Balatro 1.0.1o 上安装 Lovely 和 Steamodded，再将包内的 `Mods/balatrobot` 复制到游戏的 Mods 目录。上游锁步桥接的参考组合是 Lovely 0.9.0 和 Steamodded 1.0.0~BETA-1503a。[Lovely 安装](https://github.com/ethangreen-dev/lovely-injector#manual-installation) · [Steamodded 安装](https://github.com/Steamodded/smods/wiki) · [各平台 Mods 目录](https://coder.github.io/balatrobot/latest/installation/)
-3. 安装 Python 3.12 或 3.13。Apple Silicon macOS 随包提供编译好的引擎。Windows、Linux 和 Intel Mac 会从固定提交编译引擎，需先安装 Git、Rust（使用 rustup）及平台 C/C++ 构建工具。首次运行需要网络下载依赖。
+3. 安装 Python 3.12 或 3.13。Apple Silicon macOS 玩家安装包随包提供修复后的引擎。未附带预编译引擎的源码检出、Windows、Linux 和 Intel Mac 会从固定提交编译引擎，需先安装 Git、Rust（使用 rustup）及平台 C/C++ 构建工具。首次运行需要网络下载依赖。
 
 从旧版升级时，请同时替换 Mod、模型和推理代码，再运行下方安装命令以更新引擎。
 
@@ -35,7 +35,7 @@
 
 macOS 默认 Steam 安装路径下，双击包内的 `启动游戏.command` 启动 Lovely。进入牌局后，右上角会出现模式按钮。建议从带 Mod 的游戏中新开一局，原版存档可能缺少 Steamodded 需要的字段。
 
-用 Lovely 启动游戏，在全解锁档案上打开任意原版牌组的普通牌局。点击右上角切换模式，默认关闭。
+用 Lovely 启动游戏，在全解锁档案上打开任意原版牌组的普通牌局。点击右上角切换模式，默认关闭。面板自动跟随游戏语言设置：中文环境显示中文，其余语言显示英文。
 
 - **关闭**：隐藏建议，停止自动操作。
 - **手动**：显示 AI 建议和预计通关率。手牌从左到右编号，第一张为 1，由玩家执行动作。
@@ -51,7 +51,7 @@ U33550 使用 BF16 EMA 权重。胜率头根据当前局面预测最终通关概
 
 ## 实现
 
-游戏端复用 BalatroBot，游戏内面板读取当前局面并导入 Jackdaw，供 Python 端计算模型观测。模型使用按最低随机结果计分的逐牌预览。实机动作集合受 BalatroBot 接口限制，包括屏蔽重掷 Boss 和购买后立即使用。[托管代码](RedDeckAI/autoplay.py) · [BalatroBot](https://github.com/coder/balatrobot) · [Jackdaw](https://github.com/TylerFlar/jackdaw-balatro)
+游戏端复用 BalatroBot，游戏内面板读取当前局面并导入 Jackdaw，供 Python 端计算模型观测。模型基于玩家可见信息确定性重建局面，再按最低随机结果计算逐牌预览；估分不读取真实暗牌身份或实机 RNG，模型权重保持不变。参见[回归测试](tests/test_public_preview.py)。实机动作集合受 BalatroBot 接口限制，包括屏蔽重掷 Boss 和购买后立即使用。[托管代码](RedDeckAI/autoplay.py) · [BalatroBot](https://github.com/coder/balatrobot) · [Jackdaw](https://github.com/TylerFlar/jackdaw-balatro)
 
 ## 许可证与引用
 
@@ -66,7 +66,7 @@ Balatro AI 是一个个人兴趣项目。本仓库中由作者创作的代码及
   author  = {Han Xia},
   title   = {Balatro AI},
   year    = {2026},
-  version = {0.3.1},
+  version = {0.3.2},
   url     = {https://github.com/WalterSumbon/balatro-ai}
 }
 ```
