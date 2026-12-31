@@ -59,11 +59,11 @@ Balatro AI is a personal hobby project. The original code and the U33550 model w
 
 Third-party components retain their own licenses, including [BalatroBot](Mods/balatrobot/LICENSE) and [Jackdaw](RedDeckAI/LICENSE-Jackdaw). This license covers only material for which the project author has the necessary rights.
 
-When sharing derivative work, please credit the original author, 夏寒, and link to Balatro AI. If you use this project or its model in your research, please cite [CITATION.cff](CITATION.cff):
+When sharing derivative work, please credit the original author, 夏寒(Han Xia), and link to Balatro AI. If you use this project or its model in your research, please cite [CITATION.cff](CITATION.cff):
 
 ```bibtex
 @software{xia2026balatroai,
-  author  = {夏寒},
+  author  = {Han Xia},
   title   = {Balatro AI},
   year    = {2026},
   version = {0.3.1},

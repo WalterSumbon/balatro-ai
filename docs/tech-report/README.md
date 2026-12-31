@@ -32,7 +32,7 @@ The built document is `main.pdf`. These steps reproduce the paper assets from th
 
 ```bibtex
 @techreport{xia2026balatrogoldstake,
-  author = {{夏寒}},
+  author = {Han Xia},
   title  = {Mastering Balatro Gold Stake Across All 15 Decks via Factored Pointer Reinforcement Learning and Zero-Leakage Common-Random-Numbers Lookahead},
   year   = {2026},
   type   = {Technical Report},

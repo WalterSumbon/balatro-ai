@@ -59,11 +59,11 @@ Balatro AI 是一个个人兴趣项目。本仓库中由作者创作的代码及
 
 第三方组件继续遵循其原有许可证，包括 [BalatroBot](Mods/balatrobot/LICENSE) 和 [Jackdaw](RedDeckAI/LICENSE-Jackdaw)。此许可仅涵盖项目作者有权授权的内容。
 
-发布衍生项目时，请注明原作者夏寒及 Balatro AI 项目链接。如在科研中使用本项目或模型，请引用 [CITATION.cff](CITATION.cff)：
+发布衍生项目时，请注明原作者夏寒(Han Xia)及 Balatro AI 项目链接。如在科研中使用本项目或模型，请引用 [CITATION.cff](CITATION.cff)：
 
 ```bibtex
 @software{xia2026balatroai,
-  author  = {夏寒},
+  author  = {Han Xia},
   title   = {Balatro AI},
   year    = {2026},
   version = {0.3.1},

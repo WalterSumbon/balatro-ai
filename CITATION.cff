@@ -3,8 +3,8 @@ message: "If you use Balatro AI, its model weights, or build upon this project i
 type: software
 title: "Balatro AI"
 authors:
-  - family-names: "夏"
-    given-names: "寒"
+  - family-names: "Xia"
+    given-names: "Han"
 version: "0.3.1"
 date-released: 2026-12-13
 url: "https://github.com/WalterSumbon/balatro-ai"
