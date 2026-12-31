@@ -4,6 +4,8 @@
 
 Play all **15 standard decks and eight stakes** with move suggestions or autoplay. Both modes show the estimated chance of winning from the current position. Inference runs locally on CPU.
 
+**[Technical Report (PDF)](docs/tech-report/balatro-rl-tech-report.pdf)** · [LaTeX source, figures, and benchmark data](docs/tech-report/)
+
 ## Install
 
 Copy this prompt into your AI agent to install the mod.

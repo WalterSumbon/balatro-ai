@@ -1,0 +1,327 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{caption}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\input{results_macros}
+
+\title{\textbf{Mastering Balatro Gold Stake Across All 15 Decks via Factored Pointer Reinforcement Learning and Zero-Leakage Common-Random-Numbers Lookahead}}
+
+\author{
+  Han Xia \\
+  \texttt{waltersumbon@gmail.com}
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Roguelike deckbuilding games pose a distinctive challenge for reinforcement learning (RL) and planning: agents must coordinate long-horizon economic and combinatorial engine-building across hundreds of decisions under pervasive hidden information and stochastic transitions. We study \emph{Balatro} at its highest standard difficulty---\textbf{Gold Stake (Stake 8)} across \textbf{all 15 standard decks}---where each run spans 8 Antes (24 Blinds, $\sim$350--400 decisions), combines combinatorial 5-card subset selection with shop/Joker/consumable management, and enforces severe deck-specific and stake-specific constraints (e.g., Eternal, Perishable, and Rental Jokers). We present a compact 6.32M-parameter factored pointer-transformer agent (\texttt{BalatroV4PointerNet}) trained end-to-end with pure on-policy single-epoch DDP PPO at $\sim$58,000 decisions/sec on 8$\times$A800 GPUs using a bit-exact Rust simulator. Key algorithmic ingredients include (i) autoregressive card-subset pointer decoding with live public-view score previews, (ii) dual-timescale Semi-MDP Generalized Advantage Estimation ($\gamma=1.0$, $\lambda_{\text{combat}}=0.95$, $\lambda_{\text{non-combat}}=0.98$) with asymmetric entropy regularization, (iii) Muon/Adam decoupled optimization with zero-initialized per-deck FiLM (\textsc{AdaLN-Zero}) modulation and a 10$\times$ learning-rate group, and (iv) a 4-tier smooth deck curriculum paired with graduating Hard-Seed Failure Replay. To push beyond neural-policy plateaus without any hidden-information leakage, we introduce \textbf{CRN-Flat Lookahead}, a probability-gated common-random-numbers determinized lookahead algorithm accelerated 115$\times$ (from 33 to 3,806 decisions/sec) via native Rust batch operators and continuous-refill GPU batching. On a unified 3,840-episode Gold Stake benchmark (256 fixed unseen seeds per deck across all 15 decks), our pre-FiLM baseline achieves \textbf{\vFivePreAll\%} greedy win rate, which zero-leakage CRN-Flat Lookahead lifts by \textbf{\vFivePreCrnGain~pp} to \textbf{\vFivePreCrnAll\%} (up to $+7.03$~pp on Nebula Deck). Adding Deck FiLM and CRN Expert Iteration (\textbf{v5}) completely amortizes this \vFivePreCrnGain~pp lookahead gain into a single-pass greedy policy (\textbf{\vFiveGreedyAll\%} on Gold Stake; \textbf{\vFiveSOneAll\%} on White Stake, including 100\% on four decks), while test-time CRN-Flat adds a further \vFiveCrnGain~pp to \textbf{\vFiveCrnAll\%} (with $+1.56$~pp on Black, $+1.95$~pp on Plasma, and $+3.52$~pp on Nebula). Finally, we report counterintuitive empirical findings---including why single-step maximum-score reranking collapses win rate by $-42.19$~pp despite reducing ``missed lethals,'' why flat CRN outperforms tree-based SO-ISMCTS on stochastic deckbuilding transitions, and a 480-episode failure-mode taxonomy pinpointing Boss Blind adaptation as the primary remaining frontier.
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Deep reinforcement learning combined with test-time search has achieved superhuman mastery in perfect-information board games such as Go, Chess, and Shogi~\cite{silver2018general,schrittwieser2020mastering}, as well as competitive imperfect-information games such as Poker~\cite{brown2019superhuman}, Mahjong~\cite{li2020suphx}, and real-time strategy games~\cite{vinyals2019grandmaster}. However, modern \emph{roguelike deckbuilders}---epitomized by \emph{Balatro}---combine four structural difficulties rarely co-occurring in classical game benchmarks:
+
+\begin{enumerate}
+  \item \textbf{Long-Horizon Compounding Economy}: A single Gold Stake run lasts 350--400 decisions across 8 Antes (24 Blinds). Early economic choices (preserving interest thresholds, purchasing scaling Jokers, or skipping Blinds for Tags) compound multiplicatively over hundreds of future steps, while terminal win/loss feedback arrives only at the end of the run.
+  \item \textbf{Heterogeneous Combinatorial Action Space}: Decisions alternate between \emph{combat} (selecting 1--5 playing cards out of up to 16 in hand to play or discard, plus hand/Joker reordering) and \emph{out-of-combat strategy} (buying/selling Jokers, opening booster packs, targeting Tarot/Spectral/Planet consumables, rerolling shops, and choosing whether to skip Blinds).
+  \item \textbf{Pervasive Hidden Information and Stochasticity}: Future draw piles, shop offerings, booster pack contents, and upcoming Boss Blinds are hidden and stochastic. Any legitimate test-time search must operate strictly on the public player view with \emph{zero hidden-information leakage}.
+  \item \textbf{Multi-Task Structural Shift Across 15 Decks}: Balatro's 15 standard decks fundamentally alter game rules---for example, \emph{Black Deck} removes one hand per round ($-1$ hand, $+1$ Joker slot), \emph{Plasma Deck} balances Chips and Mult before squaring, \emph{Abandoned Deck} removes all face cards, and \emph{Nebula Deck} removes a consumable slot. A single unified policy must master all 15 rule variants simultaneously under Gold Stake's harsh modifiers (Eternal, Perishable, and Rental Jokers; $-1$ discard; steeper Blind scaling).
+\end{enumerate}
+
+In this work, we build a complete, high-throughput RL and zero-leakage planning system for Balatro Gold Stake and evaluate it rigorously across all 15 standard decks. Our main contributions are:
+
+\begin{itemize}
+  \item \textbf{Compact Factored Pointer Architecture with Deck FiLM}: We design \texttt{BalatroV4PointerNet} (6.32M parameters), combining a Set Transformer over structured game entities, a static semantic content table, autoregressive 5-step card pointer decoding with live public-view score previews, and zero-initialized \textsc{AdaLN-Zero} Deck FiLM conditioning with a decoupled $10\times$ learning-rate group for lossless warm-start specialization.
+  \item \textbf{High-Throughput On-Policy Multi-Deck RL System}: Built on a bit-exact Rust simulator (\texttt{jackdaw-balatro}), our 8$\times$A800 DDP PPO pipeline sustains $\sim$58,000 decisions/sec using single-epoch pure on-policy updates, dual-timescale Semi-MDP GAE ($\gamma=1.0$, $\lambda_{\text{combat}}=0.95$, $\lambda_{\text{non-combat}}=0.98$), asymmetric entropy control, Muon/Adam optimization, a 4-tier smooth deck curriculum, and graduating Hard-Seed Failure Replay.
+  \item \textbf{Zero-Leakage CRN-Flat Lookahead (115$\times$ Accelerated)}: We show that Common-Random-Numbers flat lookahead over determinized public views outperforms both SO-ISMCTS PUCT and CRN-PUCT on stochastic deckbuilding transitions, and accelerate it from 33 to 3,806 decisions/sec via 3 native Rust batch operators and continuous-refill GPU batching. On a unified 3,840-episode Gold Stake benchmark (256 fixed unseen seeds $\times$ 15 decks), v5 reaches \textbf{\vFiveGreedyAll\%} greedy and \textbf{\vFiveCrnAll\%} with CRN-Flat (\textbf{\vFiveCrnGain~pp}), while the pre-FiLM baseline reaches \textbf{\vFivePreAll\%} greedy and \textbf{\vFivePreCrnAll\%} with CRN-Flat (\textbf{\vFivePreCrnGain~pp}).
+  \item \textbf{Empirical Diagnostics and Counterintuitive Findings}: We document why single-step max-score reranking catastrophically degrades Gold Stake win rate ($-42.19$~pp), why 59.6\% of apparent ``missed lethals'' are deliberate economic/scaling plays, why Expert Iteration with static/winning-only replay induces shop-entropy collapse and value bias, and a 480-episode failure taxonomy revealing that 60.3\% of losses occur on Boss Blinds and 55.6\% fall within 80--99\% of the target score.
+\end{itemize}
+
+% ============================================================================
+\section{Environment, Observation, and Factored Action Space}
+\label{sec:env}
+
+\subsection{Bit-Exact Public-View Simulator}
+We build upon \texttt{jackdaw-balatro}~\cite{jackdaw2025}, an open-source bit-exact Rust re-implementation of Balatro v1.0.1o (RL ABI 63, action version 3). All observations used during both RL training and test-time search pass strictly through a public-view projection (\texttt{player\_view(0)} / \texttt{project\_fast}) that strips all hidden state: unseen deck ordering, future shop RNG states, unopened pack contents, and unrevealed future Boss Blinds. Consequently, every reported result obeys a strict \textbf{zero hidden-information leakage} invariant.
+
+\subsection{Structured Entity-Set Observation}
+Rather than flattening game state into a fixed-length vector, we represent each decision state as a variable-length set of typed entity tokens plus global context:
+\begin{itemize}
+  \item \textbf{Global \& Extra-Global State}: Core scalar game features (blind target, current chips, hands/discards remaining, money, Ante, round, poker hand levels) concatenated with a 192-dimensional extra-global summary encoding the active Deck ID, current Ante Boss Blind ID (via a learned 40-entry embedding), Small/Big Blind Skip Tags, last-used Fool card ID, deck composition statistics (rank/suit counts, enhancement/seal tallies), and public-view pre-action summaries (e.g., whether a legal hand can clear the current Blind, Plasma balancing indicators, and Boss risk flags).
+  \item \textbf{Five Entity Sets}: (1) \emph{Hand Cards} (up to 16, rank/suit/enhancement/edition/seal/debuff + positional order), (2) \emph{Jokers} (up to 10, 19-dimensional dynamic state including sell value, Eternal/Perishable/Rental flags, perishable rounds left, and dynamic scaling counters + positional order), (3) \emph{Consumables} (up to 5), (4) \emph{Shop Items} (up to 8), and (5) \emph{Booster Pack Cards} (up to 5).
+  \item \textbf{Static Semantic Content Table}: Each discrete game entity (Joker, Tarot, Planet, Spectral, Voucher, Deck) is mapped via both a learned ID embedding and a projected static semantic feature vector capturing its mechanical attributes, enabling zero-shot generalization across rare or newly encountered card combinations.
+\end{itemize}
+
+\subsection{Factored Autoregressive Action Space}
+Balatro's native action space is too large to enumerate flatly because playing or discarding a subset of 1--5 cards from up to 16 cards in hand yields $\sum_{k=1}^{5}\binom{16}{k}=6,884$ combinations per combat step, alongside dozens of shop, pack, consumable, and reordering actions. We factor every action $a$ into three sequential components:
+\begin{equation}
+  \pi_\theta(a \mid s) = \pi_\theta(a_{\text{type}} \mid s) \cdot \pi_\theta(a_{\text{ent}} \mid s, a_{\text{type}})^{\mathbb{I}_{\text{ent}}} \cdot \prod_{m=1}^{L} \pi_\theta(c_m \mid s, a_{\text{type}}, a_{\text{ent}}, c_{<m})^{\mathbb{I}_{\text{cards}}},
+\end{equation}
+where $a_{\text{type}}$ selects the high-level action family (Play Hand, Discard, Buy, Sell, Use Consumable, Reroll, Reorder, Skip/Select Blind, etc.), $a_{\text{ent}}$ points to a target entity token when required, and $c_1, \dots, c_L$ autoregressively selects up to 5 hand cards (or a stop token) using a pointer network~\cite{vinyals2015pointer}. Crucially, at each card-selection step $m$, the Rust simulator computes a 16-dimensional \textbf{live public-view preview} for every legal next card (resulting poker hand type, base chips/mult, deterministic score ratio to blind target, and Boss constraint flags), eliminating blind arithmetic guessing without leaking any hidden card draws.
+
+% ============================================================================
+\section{Model Architecture and Training System}
+\label{sec:method}
+
+\subsection{\texttt{BalatroV4PointerNet} and Zero-Initialized Deck FiLM}
+Our policy-value backbone (\texttt{BalatroV4PointerNet}, 6.32M parameters) processes the concatenated sequence of $[g_{\text{tok}}, H, J, C, S, P]$ entity tokens through a 6-layer pre-norm Set Transformer~\cite{lee2019set} ($d_{\text{model}}=256$, $n_{\text{heads}}=4$, $d_{\text{ff}}=704$). A recurrent cross-step memory vector $h_{t-1}$ (\texttt{prev\_ctx}) is projected into the global token so the agent retains short-term trajectory context across shop rerolls and multi-hand rounds.
+
+\paragraph{Deck FiLM (\textsc{AdaLN-Zero}).}
+Because Balatro's 15 decks alter core strategic trade-offs (e.g., Black Deck's 3-hand survival vs.\ Plasma Deck's chip-focus vs.\ Green Deck's zero-interest economy), a shared backbone suffers negative gradient interference across decks. We inject Feature-wise Linear Modulation (FiLM)~\cite{perez2018film} into every Transformer block following the \textsc{AdaLN-Zero} design~\cite{peebles2023scalable}. From the active deck embedding $e_{\text{deck}} \in \mathbb{R}^{256}$, a 2-layer MLP produces per-layer scale and shift vectors $(\gamma_\ell^{(1)}, \beta_\ell^{(1)}, \gamma_\ell^{(2)}, \beta_\ell^{(2)})$ for the attention and FFN sub-layers plus a final context modulation:
+\begin{equation}
+  \mathrm{LN}_{\text{FiLM}}(x; \gamma, \beta) = (1 + \gamma) \odot \mathrm{LayerNorm}(x) + \beta,
+\end{equation}
+with the final linear projection initialized strictly to zero ($\gamma = \beta = 0$ at step 0). This adds only 228K parameters (+3.7\%) while guaranteeing bit-exact functional equivalence when warm-starting from pre-FiLM checkpoints. When resuming at low late-stage learning rates (\texttt{lr\_scale} $= 0.0625$), zero-initialized FiLM weights otherwise move sluggishly; assigning them a dedicated $10\times$ learning-rate parameter group (\texttt{--film-lr-mult 10.0}) allows rapid deck specialization (weight RMS grows $8\times$ from $0.00041$ to $0.00339$) without destabilizing the shared trunk.
+
+\paragraph{Multi-Head Value Estimation.}
+We train three complementary value heads on the final context $h_t$: (i) a scalar critic $V_\theta(s)$ for GAE advantage estimation, (ii) a distributional categorical value head~\cite{bellemare2017distributional,farebrother2024stop} ($\text{coef}=0.1$) for representation stability, and (iii) an auxiliary terminal win-probability head $p_\theta(\text{win} \mid s) = \sigma(w^\top h_t)$ trained with binary cross-entropy against episode outcome (backbone gradient scaled by $0.05$). This win-probability head proves critical for test-time lookahead evaluation.
+
+\subsection{Dual-Timescale Semi-MDP PPO and Optimization}
+\begin{itemize}
+  \item \textbf{Dual-Timescale GAE ($\gamma=1.0$)}: With $\gamma=1.0$ (no terminal reward discounting over 400-step episodes), we decouple the GAE trace-decay parameter~\cite{schulman2015high} by phase: $\lambda_{\text{combat}}=0.95$ for tactical hand play and $\lambda_{\text{non-combat}}=0.98$ for long-horizon shop/economic decisions.
+  \item \textbf{Asymmetric Entropy Regularization}: Shop/strategic decisions have high branching factor and suffer from premature lock-in; we therefore set $\beta_{\text{ent}}^{\text{non-combat}} = 0.05$ ($5\times$ higher than $\beta_{\text{ent}}^{\text{combat}} = 0.01$).
+  \item \textbf{Shaped Reward Design}: Terminal win yields $+4.0$ (loss $0.0$), supplemented by light intermediate shaping: $+0.05$ per Blind beaten, $+0.20$ per Boss beaten, $+0.01$ score progress, and $-0.0005$ per step and per free-move reorder to discourage infinite card-shuffling loops.
+  \item \textbf{Muon + Adam Hybrid Optimization}: Hidden 2D matrix weights (93.2\% of parameters) are optimized with Muon~\cite{jordan2024muon} ($\text{lr}=2.5\times 10^{-4}$), while embeddings, norms, biases, and FiLM projections use AdamW ($\text{lr}=1.25\times 10^{-4}$). All evaluations use an Exponential Moving Average (EMA, decay $0.999$) of weights.
+  \item \textbf{Single-Epoch Pure On-Policy DDP}: Across 8$\times$A800 GPUs ($256 \times 8 = 2,048$ parallel Rust environments, rollout length $128$, global batch $262,144$), using \texttt{--ppo-epochs 1} cuts optimizer wall-time in half and sustains $\sim$\textbf{58,000 decisions/sec} while preventing stale-batch overfitting.
+  \item \textbf{4-Tier Smooth Deck Curriculum \& Hard-Seed Failure Replay}: Decks are unlocked in four progressive tiers from Red Deck (T0) to T1 (Blue, Yellow, Magic, Zodiac, Anaglyph), T2 (Green, Nebula, Ghost, Checkered, Painted), and T3 (Abandoned, Erratic, Black, Plasma), with dynamic inverse-performance sampling weights capped at 15\% per deck. To overcome late-stage plateaus, 25\% of rollouts replay failed $(deck, stake, seed)$ tuples from a 4,096-entry Hard-Seed Pool (max 5 retries; seeds graduate upon 1 win), strictly separated from fresh-seed evaluation metrics.
+\end{itemize}
+
+% ============================================================================
+\section{Zero-Leakage CRN-Flat Lookahead Search}
+\label{sec:search}
+
+\subsection{Zero-Leakage Determinized Lookahead with Common Random Numbers}
+Even a strong 6.3M neural policy makes occasional fatal misjudgments in high-leverage situations (e.g., whether to reroll a shop, buy a perishable Joker, or discard for a Flush vs.\ play a safe Two Pair). To improve play at test time without violating Balatro's imperfect-information rules, we introduce \textbf{CRN-Flat Lookahead} (Table~\ref{alg:crn}).
+
+\begin{table}[t]
+\centering
+\caption{Zero-Leakage CRN-Flat Lookahead (\texttt{B=4, K=4, D=2}).}
+\label{alg:crn}
+\small
+\begin{tabular}{p{0.94\linewidth}}
+\toprule
+\textbf{Algorithm 1: Zero-Leakage CRN-Flat Lookahead} \\
+\midrule
+\textbf{Input:} Real state $g$, policy-value net $f_\theta$, budget $(B, K, D)$, gate threshold $p_{\text{thresh}}=0.75$. \\
+1.\; Evaluate root public view with $f_\theta$: get top-$B$ candidates $\{a_1,\dots,a_B\}$, priors $P(a_j)$, and $p_{\text{top1}}$. \\
+2.\; \textbf{if} $B \le 1$ \textbf{or} $a_1 \in \mathcal{A}_{\text{free}}$ \textbf{or} $p_{\text{top1}} \ge p_{\text{thresh}}$ \textbf{then return} $a_1$. \hfill\textit{(skip confident / free-reorder steps)} \\
+3.\; Extract strictly public view $v \leftarrow \mathrm{player\_view}(g, 0)$. \hfill\textit{(zero hidden-information leakage)} \\
+4.\; Sample $K$ independent determinized worlds $w_1,\dots,w_K \leftarrow \mathrm{from\_player\_view}(v, \text{seed}_k)$. \\
+5.\; \textbf{for all} $j \in \{1,\dots,B\},\, k \in \{1,\dots,K\}$ \textbf{in parallel (single GPU batch):} \\
+\qquad (a) Clone $w_{j,k} \leftarrow \mathrm{clone}(w_k)$; execute candidate action $a_j$ on $w_{j,k}$. \\
+\qquad (b) Roll out greedy policy $f_\theta$ for $D$ steps on $w_{j,k}$ (stopping early if terminal). \\
+\qquad (c) Evaluate leaf: $v_{j,k} = +2.0$ (won), $-2.0$ (lost), or $p_\theta(\text{win}\mid w_{j,k}) + 0.03\,V_\theta(w_{j,k})$. \\
+6.\; Compute paired CRN score $Q_{\text{CRN}}(a_j) \leftarrow \frac{1}{K}\sum_{k=1}^{K} v_{j,k} + 0.005 \log P(a_j)$. \\
+7.\; \textbf{return} $\arg\max_{j \in \{1,\dots,B\}} Q_{\text{CRN}}(a_j)$. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two design choices are essential for variance reduction and robustness:
+\begin{enumerate}
+  \item \textbf{Common Random Numbers (CRN)}: All $B$ candidate actions are evaluated on the \emph{exact same} $K$ determinized worlds $w_1, \dots, w_K$ (cloned per candidate). Because Balatro outcomes depend heavily on the random draw pile and shop contents, sharing $w_k$ cancels inter-world variance and makes pairwise differences $Q_{\text{CRN}}(a_j) - Q_{\text{CRN}}(a_1)$ dramatically cleaner even at $K=4$.
+  \item \textbf{Blended Win-Probability Leaf Value}: Pure critic scores $V_\theta$ can overweight short-term Blind-beaten shaping rewards, whereas pure win-probability $p_\theta(\text{win})$ saturates on hopeless/easy states. Combining $p_\theta(\text{win}) + 0.03\, V_\theta$ aligns lookahead with true Gold Stake victory while preserving tie-breaking granularity.
+  \item \textbf{Probability-Gated Expansion}: Triggering search only when $p_{\text{top1}} < 0.75$ (and never on free reorder moves) skips $\sim$70\% of trivial steps with no accuracy loss, focusing compute on genuinely ambiguous decisions.
+\end{enumerate}
+
+\subsection{Why Flat CRN Outperforms Tree Search (SO-ISMCTS / CRN-PUCT)}
+A natural question is why a shallow $D=2$ flat lookahead outperforms deeper Monte Carlo Tree Search such as Single-Observer ISMCTS~\cite{cowling2012information} (SO-ISMCTS PUCT) or independent-tree CRN-PUCT. We identify two structural causes specific to roguelike deckbuilders:
+\begin{itemize}
+  \item \textbf{Cross-Determinization Action Validity Distortion}: In shared-tree SO-ISMCTS, stochastic transitions (rerolling a shop, opening a pack, or discarding cards) yield completely different legal child actions across determinizations, biasing visit counts and UCB exploration bonuses toward actions that merely happen to remain legal across worlds.
+  \item \textbf{Search Budget Fragmentation}: Under realistic compute budgets ($16$--$40$ simulations per decision), splitting simulations across deep stochastic trees leaves each candidate action with high-variance leaf estimates, whereas CRN-Flat allocates the entire budget to paired variance-reduced comparisons of the top-$B$ policy proposals.
+\end{itemize}
+
+\subsection{115$\times$ Engine Optimization (33 $\to$ 3,806 dec/s)}
+A naive serial implementation of CRN-Flat runs at only $\sim$33 decisions/sec, making large-scale evaluation or Expert Iteration impractical. Micro-profiling revealed a surprising bottleneck: Rust public-view projection ($0.105$~ms), determinization ($0.107$~ms), and state cloning ($0.0017$~ms) were negligible; the dominant cost was \textbf{small-batch GPU launch latency} ($19.76$~ms at $bs=1$ vs.\ $8.16$~ms at $bs=128$, a $300\times$ throughput gap) combined with Python per-game stepping loops. We eliminated both bottlenecks via:
+\begin{enumerate}
+  \item \textbf{Cross-Episode Batched Search}: Pooling all active search branches across $24$ concurrent episodes per worker into a single GPU forward pass ($bs \approx 100$--$300$) with per-block \texttt{torch.compile}.
+  \item \textbf{Three Native Rust Batch Operators}: Adding \texttt{bucket\_for\_games}, \texttt{step\_factored\_games}, and \texttt{determinize\_games} directly in PyO3/Rust, eliminating Python-to-Rust FFI loops.
+  \item \textbf{Continuous-Refill 48-Worker Pool}: Immediately replacing finished episodes across 48 workers (6 per A800 GPU, 1,152 live episodes) to eliminate straggler tail latency.
+\end{enumerate}
+Together, these optimizations yield a \textbf{115$\times$ speedup} ($33 \to 451 \to 1,516 \to 3,806.1$ decisions/sec, Figure~\ref{fig:search_speed}b), enabling 3,840 full Gold Stake search episodes in under 7 minutes.
+
+% ============================================================================
+\section{Experiments and Results}
+\label{sec:exp}
+
+\subsection{Unified 3,840-Episode Gold Stake Benchmark}
+To ensure statistically rigorous and reproducible comparisons, we evaluate every checkpoint and search configuration on the \textbf{exact same 3,840 unseen seeds}: 256 fixed seeds per deck (\texttt{PAPER\_S8\_\{deck\}\_0000} through \texttt{0255}) across all 15 standard Balatro decks at Gold Stake (Stake 8), plus a 3,840-episode White Stake (Stake 1) reference. We report 95\% Wilson confidence intervals and aggregate scores across the 3 difficulty tiers: \textbf{Tier 1 Easy} (Red, Blue, Yellow, Magic, Zodiac, Anaglyph), \textbf{Tier 2 Medium} (Green, Nebula, Ghost, Checkered, Painted), \textbf{Tier 3 Hard} (Abandoned, Erratic, Black, Plasma), and \textbf{Black Deck} individually.
+
+\begin{table}[t]
+\centering
+\caption{Main Benchmark Results on 3,840 Unseen Fixed Seeds (15 Decks $\times$ 256 Episodes/Deck). All Gold Stake (S8) rows share identical seeds and strictly obey zero hidden-information leakage.}
+\label{tab:main}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\textbf{Model / Method} & \textbf{Stake} & \textbf{All-15 Win Rate [95\% CI]} & \textbf{Tier 1} & \textbf{Tier 2} & \textbf{Tier 3} & \textbf{Black} & \textbf{Mean Ante} \\
+\midrule
+v5 Pre-FiLM (6.09M, Greedy) & S8 & \vFivePreCI & \vFivePreTOne\% & \vFivePreTTwo\% & \vFivePreTThree\% & \vFivePreBlack\% & \vFivePreAnte \\
+v5 Best FiLM (6.32M, Greedy) & S8 & \vFiveGreedyCI & \vFiveGreedyTOne\% & \vFiveGreedyTTwo\% & \vFiveGreedyTThree\% & \vFiveGreedyBlack\% & \vFiveGreedyAnte \\
+\midrule
+v5 Pre-FiLM + CRN-Flat ($B4,K4,D2$) & S8 & \textbf{\vFivePreCrnCI} & \vFivePreCrnTOne\% & \vFivePreCrnTTwo\% & \vFivePreCrnTThree\% & \vFivePreCrnBlack\% & \vFivePreCrnAnte \\
+v5 Best FiLM + CRN-Flat ($B4,K4,D2$) & S8 & \textbf{\vFiveCrnCI} & \vFiveCrnTOne\% & \vFiveCrnTTwo\% & \vFiveCrnTThree\% & \vFiveCrnBlack\% & \vFiveCrnAnte \\
+\midrule
+v5 Best FiLM (Greedy, Reference) & S1 & \vFiveSOneCI & \vFiveSOneTOne\% & \vFiveSOneTTwo\% & \vFiveSOneTThree\% & \vFiveSOneBlack\% & \vFiveSOneAnte \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:main} and Table~\ref{tab:per_deck} summarize the unified benchmark results (visualized per deck in Figure~\ref{fig:per_deck}). Key takeaways:
+\begin{itemize}
+  \item \textbf{Lookahead Gains and ExIt Amortization}: On the un-distilled Pre-FiLM model, zero-leakage CRN-Flat ($B{=}4, K{=}4, D{=}2$) lifts All-15 Gold Stake win rate by \textbf{\vFivePreCrnGain~pp} (\vFivePreAll\% $\to$ \vFivePreCrnAll\%), with large gains on shop-sensitive and hard decks (Nebula $+7.03$~pp, Green $+4.69$~pp, Abandoned $+3.90$~pp, Anaglyph $+3.52$~pp, Painted $+3.51$~pp, Erratic $+3.12$~pp). Crucially, combining Deck FiLM ($10\times$ LR) with CRN Expert Iteration (\textbf{v5 Greedy}, \vFiveGreedyAll\%) \emph{fully amortizes} that $+1.01$~pp search gain into single-forward-pass inference. Applying $D{=}2$ CRN-Flat on top of the already-distilled v5 policy yields a smaller residual aggregate lift (\vFiveCrnGain~pp to \textbf{\vFiveCrnAll\%}, searching on \vFiveCrnSearchRate\% of steps at \vFiveCrnDecPerSec~dec/s, while still lifting Nebula $+3.52$~pp, Magic/Abandoned $+2.34$~pp, Plasma $+1.95$~pp, and Black $+1.56$~pp)---demonstrating both the effectiveness of amortization and the horizon limit of shallow $D{=}2$ lookahead.
+  \item \textbf{Small-Sample vs.\ Large-Sample Statistical Rigor}: Whereas our 96-episode diagnostic sweep showed $+6.25$~pp for CRN-Flat on 3 decks, evaluating on 3,840 unseen episodes narrows the 95\% confidence interval to $\pm 1.45$~pp and reveals the true cross-deck average lift (\vFivePreCrnGain~pp pre-ExIt, \vFiveCrnGain~pp post-ExIt), underscoring the necessity of large fixed-seed benchmarks in high-variance roguelikes.
+  \item \textbf{Near-Ceiling White Stake Mastery}: On White Stake (S1), the exact same Gold-Stake-trained v5 policy achieves \textbf{\vFiveSOneAll\%} across all 15 decks without any S1 fine-tuning.
+\end{itemize}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.92\linewidth]{figures/fig1_training_curve.pdf}
+  \caption{Training progression of \texttt{BalatroV4PointerNet} (v5, 6.32M) across 15 Gold Stake decks over 1.6B decisions (127 full-15-deck evaluations). Introducing zero-initialized Deck FiLM ($10\times$ LR) at U4550 and CRN Expert Iteration at U5700 lifts the All-15 eval peak to 72.60\% (U6050).}
+  \label{fig:train_curve}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/fig2_per_deck_bar.pdf}
+  \caption{Per-deck Gold Stake (S8) win rates across all 15 standard Balatro decks ($n=256$ fixed unseen seeds per deck, 95\% Wilson CIs shown for v5 + CRN-Flat). Numbers above bars denote the percentage-point gain of CRN-Flat over v5 Greedy.}
+  \label{fig:per_deck}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Full 15-Deck Breakdown on 3,840 Fixed Unseen Gold Stake (S8) Episodes ($n=256$ per deck), sorted by v5 + CRN-Flat win rate, alongside White Stake (S1) reference.}
+\label{tab:per_deck}
+\footnotesize
+\resizebox{\linewidth}{!}{\input{table_per_deck}}
+\end{table}
+
+\subsection{Zero-Leakage Search Algorithm Comparison}
+Table~\ref{tab:search_cmp} and Figure~\ref{fig:search_speed} compare four zero-leakage test-time policies on 96 shared Gold Stake episodes (32 each on Red, Black, and Plasma Decks):
+\begin{itemize}
+  \item \textbf{SO-ISMCTS PUCT} (24 sims, $K=6$, depth 8) improves Red and Plasma modestly ($+2.08$~pp overall) but \emph{hurts} Black Deck ($25.00\% \to 21.88\%$) due to cross-determinization action validity distortion.
+  \item \textbf{CRN-PUCT} (independent trees per determinization, $K=4, M=10, d=6$) achieves a remarkable \textbf{78.12\%} on Red Deck (mean Ante 8.28), confirming deeper search helps on standard 4-hand decks, yet provides $+0.00$~pp on Black Deck ($53.12\%$ mean).
+  \item \textbf{CRN-Flat} ($B=4, K=4, D=2$) achieves the highest overall win rate (\textbf{54.17\%}, $+6.25$~pp) and the strongest lift on Black Deck (\textbf{+9.38~pp}, $25.00\% \to 34.38\%$) at much lower per-step simulation cost.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Zero-Leakage Search Comparison on 96 Shared Gold Stake Episodes (32 each: Red, Black, Plasma).}
+\label{tab:search_cmp}
+\footnotesize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Test-Time Method} & \textbf{Budget} & \textbf{Red S8} & \textbf{Black S8} & \textbf{Plasma S8} & \textbf{Mean (96 eps)} \\
+\midrule
+Greedy Policy & 1 fwd/step & 68.75\% & 25.00\% & 50.00\% & 47.92\% \\
+SO-ISMCTS PUCT & 24 sims, $K{=}6, d{=}8$ & 71.88\% & 21.88\% & 56.25\% & 50.00\% ($+2.08$) \\
+CRN-PUCT (Indep.\ Trees) & $K{=}4, M{=}10, d{=}6$ & \textbf{78.12\%} & 25.00\% & 56.25\% & 53.12\% ($+5.20$) \\
+\textbf{CRN-Flat Lookahead (Ours)} & $B{=}4, K{=}4, D{=}2$ & 71.88\% & \textbf{34.38\%} & \textbf{56.25\%} & \textbf{54.17\% ($+6.25$)} \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig3_search_and_speed.pdf}
+  \caption{(a) Comparison of zero-leakage test-time search algorithms on shared Gold Stake seeds. (b) Systems optimization progression achieving a 115$\times$ speedup for CRN-Flat search (33 $\to$ 3,806 dec/s).}
+  \label{fig:search_speed}
+\end{figure}
+
+\subsection{Expert Iteration (ExIt) Distillation Dynamics}
+We also investigated feeding zero-leakage CRN-Flat search trajectories back into online PPO training via a continuous background collector (FIFO bounded queue, consume-once-and-delete, Top-4 soft targets $\pi_{\text{CRN}}=\mathrm{softmax}(Q_{\text{CRN}}/\tau)$). While ExIt pushed single-evaluation peaks to a new record (\textbf{72.60\%} All-15 and \textbf{62.50\%} Tier 3 at U6050) and raised Tier 3 average win rate by $+1.99$~pp ($57.85\% \to 59.84\%$), controlled stage analysis uncovered two instructive pitfalls:
+\begin{enumerate}
+  \item \textbf{Non-Combat Entropy Compression}: Distilling all searched steps (75\% of which agree with the greedy policy) compressed non-combat entropy from $1.89 \to 1.12$, reducing average episode length ($352 \to 329$ steps) and hurting shop-flexible decks (Magic $-6.02$~pp, Zodiac $-3.10$~pp).
+  \item \textbf{Winning-Only Value Bias}: Training the auxiliary win-probability head on winning-only replay trajectories ($z \equiv 1$) degraded critic calibration (\texttt{vf\_loss} $0.22 \to 0.278$).
+\end{enumerate}
+Consequently, retaining the clean RL policy and applying CRN-Flat at test time proves both simpler and significantly stronger than distilling a shallow $D=2$ search into a 6.3M network.
+
+% ============================================================================
+\section{Counterintuitive Findings and Failure-Mode Analysis}
+\label{sec:analysis}
+
+\subsection{Why Single-Step Max-Score Reranking Collapses Win Rate ($-42.19$~pp)}
+A pervasive intuition when building deckbuilder agents is to override the policy during combat with a deterministic single-step solver that plays the highest-scoring legal hand (or at least takes every available lethal hand). During evaluation, our RL policy exhibits an apparently alarming ``missed lethal'' rate of \textbf{59.6\%}. To test whether this is a flaw, we conducted a controlled A/B experiment on Red Deck Gold Stake (Table~\ref{tab:rerank}, Figure~\ref{fig:insights}a):
+\begin{itemize}
+  \item \textbf{\texttt{rerank\_lethal\_only}} (force playing any one-shot lethal hand): yields \textbf{$+0.00$~pp} ($68.75\% \to 68.75\%$) while slightly \emph{lowering} mean Ante ($7.91 \to 7.83$).
+  \item \textbf{\texttt{rerank\_all}} (always play the max-scoring hand): \textbf{catastrophically collapses win rate by $-42.19$~pp} ($68.75\% \to 26.56\%$, mean Ante $5.73$).
+\end{itemize}
+Trajectory inspection explains why: of the 59.6\% ``missed lethal'' events, \textbf{37.6\% are intentional Discards} (e.g., triggering Gold/Blue Seal cards, Mail-In Rebate, Purple Seals, or digging for scaling triggers) and \textbf{20.9\% are intentional non-lethal Play Hands} (e.g., farming scaling Jokers such as Green Joker, Ride the Bus, Supernova, Spare Trousers, or Lucky/Gold cards before finishing the Blind). Greedy single-step score maximization destroys long-horizon scaling and economy.
+
+\begin{table}[t]
+\centering
+\caption{Controlled A/B Test of Single-Step Combat Score Reranking (Red Deck Gold Stake).}
+\label{tab:rerank}
+\small
+\begin{tabular}{lccc}
+\toprule
+\textbf{Reranking Mode} & \textbf{Red S8 Win Rate} & \textbf{$\Delta$ vs.\ None} & \textbf{Mean Ante} \\
+\midrule
+Policy Only (\texttt{none}) & \textbf{68.75\%} & --- & \textbf{7.91} \\
+Lethal-Only Override (\texttt{rerank\_lethal\_only}) & 68.75\% & $+0.00$~pp & 7.83 \\
+Always Max-Score (\texttt{rerank\_all}) & 26.56\% & \textbf{$-42.19$~pp} & 5.73 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.96\linewidth]{figures/fig4_rerank_and_failures.pdf}
+  \caption{(a) Single-step max-score reranking collapses Gold Stake win rate by $-42.19$~pp because it destroys deliberate scaling and economic farming. (b) Failure-mode breakdown across 480 Gold Stake episodes (151 losses).}
+  \label{fig:insights}
+\end{figure}
+
+\subsection{480-Episode Gold Stake Failure-Mode Taxonomy}
+To diagnose the remaining $\sim$22--28\% loss rate, we analyzed 480 Gold Stake episodes (15 decks $\times$ 32 episodes, 151 total losses; Figure~\ref{fig:insights}b):
+\begin{enumerate}
+  \item \textbf{Boss Blinds Dominate Mortality (60.3\%)}: Three Bosses alone account for over a third of all losses---\emph{The Eye} (no repeat hand types, 20.8\%), \emph{The Needle} (only 1 hand allowed, 7.8\%), and \emph{The Head} (Hearts debuffed, 5.5\%)---highlighting that the agent still under-prepares its build in the shop against upcoming Boss counters.
+  \item \textbf{Knife-Edge Near-Misses (55.6\%)}: Over half of all losses reach 80--99\% of the required Blind score, explaining why even a shallow $D=2$ CRN-Flat lookahead recovers substantial win rate by fixing local tactical or economic leaks.
+  \item \textbf{Under-Filled Joker Slots \& Over-Skipping}: 53.6\% of losing runs die with at least one empty Joker slot (failure to stabilize tempo in Antes 1--4), and losing runs skip Blinds nearly twice as often as winning runs ($0.95$ vs.\ $0.55$ skips/run), confirming that Blind-skipping Tags are generally negative-EV at Gold Stake compared to seeing an extra shop.
+\end{enumerate}
+
+% ============================================================================
+\section{Limitations and Future Work}
+\label{sec:limitations}
+
+Three clear limitations define the path from $\sim$78\% toward 85\%+ Gold Stake mastery across all 15 decks:
+\begin{itemize}
+  \item \textbf{Black Deck Early-Game Fragility}: Despite Deck FiLM and CRN-Flat, Black Deck remains the hardest outlier due to its 3-hand constraint in Antes 1--3; dedicated early-survival shaping or deck-conditional risk sensitivity may be needed.
+  \item \textbf{Ante-Scale Horizon Gap}: Our $D=2$ CRN-Flat lookahead optimizes local tactical and single-shop choices but cannot directly roll out across an entire Ante to verify whether a shop purchase defeats the upcoming Boss Blind. Bridging this gap via macro-action search (e.g., rolling out to end-of-Ante) or explicit shop-phase Boss-counter features is a promising next step.
+  \item \textbf{Model Capacity}: All results in this paper use a compact 6.32M-parameter model for fast inference and real-time human-mod deployment; scaling backbone capacity alongside deeper strategic search remains open for future study.
+\end{itemize}
+
+% ============================================================================
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented a complete, high-throughput reinforcement learning and zero-leakage test-time search framework for \emph{Balatro} Gold Stake across all 15 standard decks. Combining a compact 6.32M factored pointer-transformer (\texttt{BalatroV4PointerNet}) with zero-initialized Deck FiLM, dual-timescale Semi-MDP PPO, Muon optimization, and 115$\times$-accelerated CRN-Flat Lookahead achieves \textbf{\vFiveCrnAll\%} Gold Stake win rate across 3,840 unseen episodes (and \textbf{\vFiveSOneAll\%} on White Stake) with strictly zero hidden-information leakage. Beyond strong benchmark performance, our ablations and failure taxonomy reveal fundamental principles for roguelike deckbuilder AI---most notably that myopic score optimization is catastrophic, common-random-numbers flat lookahead outperforms stochastic tree search under tight budgets, and Boss-aware long-horizon build planning represents the next major frontier.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

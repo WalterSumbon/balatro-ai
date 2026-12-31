@@ -1,0 +1,104 @@
+\begin{thebibliography}{10}
+
+\bibitem{bellemare2017distributional}
+Marc~G Bellemare, Will Dabney, and R{\'e}mi Munos.
+\newblock A distributional perspective on reinforcement learning.
+\newblock {\em International Conference on Machine Learning (ICML)}, pages
+  449--458, 2017.
+
+\bibitem{brown2019superhuman}
+Noam Brown and Tuomas Sandholm.
+\newblock Superhuman ai for multiplayer poker.
+\newblock {\em Science}, 365(6456):885--890, 2019.
+
+\bibitem{jackdaw2025}
+Jackdaw Contributors.
+\newblock Jackdaw: A high-performance bit-exact rust simulator for balatro.
+\newblock Open-source repository, Balatro v1.0.1o compatible, MIT License,
+  2025.
+
+\bibitem{cowling2012information}
+Peter~I Cowling, Edward~J Powley, and Daniel Whitehouse.
+\newblock Information set monte carlo tree search.
+\newblock In {\em IEEE Transactions on Computational Intelligence and AI in
+  Games}, volume~4, pages 120--143, 2012.
+
+\bibitem{farebrother2024stop}
+Jesse Farebrother, Jordi Orbay, Quan Vuong, Adrien~Ali Ta{\"\i}ga, Yevgen
+  Chebotar, Ted Xiao, Alex Irpan, Sergey Levine, Pablo~Samuel Castro,
+  Aleksandra Faust, et~al.
+\newblock Stop regressing: Training value functions via classification for
+  scalable deep rl.
+\newblock In {\em International Conference on Machine Learning (ICML)}, 2024.
+
+\bibitem{jordan2024muon}
+Keller Jordan, Yuchen Jin, Vlado Boza, You Jiacheng, Franz Cesista, Laker
+  Newhouse, and Jeremy Bernstein.
+\newblock Muon: An optimizer for hidden layers in neural networks.
+\newblock \url{https://kellerjordan.github.io/posts/muon/}, 2024.
+
+\bibitem{lee2019set}
+Juho Lee, Yoonho Lee, Jungtaek Kim, Adam Kosiorek, Seungjin Choi, and Yee~Whye
+  Teh.
+\newblock Set transformer: A framework for attention-based
+  permutation-invariant neural networks.
+\newblock In {\em International Conference on Machine Learning (ICML)}, pages
+  3744--3753, 2019.
+
+\bibitem{li2020suphx}
+Junjie Li, Sotetsu Koyamada, Qiwei Ye, Guoqing Liu, Chao Wang, Ruihan Yang,
+  Li~Zhao, Tao Qin, Tie-Yan Liu, and Hsiao-Wuen Hon.
+\newblock Suphx: Mastering mahjong with deep reinforcement learning.
+\newblock {\em arXiv preprint arXiv:2003.13590}, 2020.
+
+\bibitem{peebles2023scalable}
+William Peebles and Saining Xie.
+\newblock Scalable diffusion models with transformers.
+\newblock In {\em Proceedings of the IEEE/CVF International Conference on
+  Computer Vision (ICCV)}, pages 4195--4205, 2023.
+
+\bibitem{perez2018film}
+Ethan Perez, Florian Strub, Harm De~Vries, Vincent Dumoulin, and Aaron
+  Courville.
+\newblock Film: Visual reasoning with a general conditioning layer.
+\newblock In {\em Proceedings of the AAAI Conference on Artificial
+  Intelligence}, volume~32, 2018.
+
+\bibitem{schrittwieser2020mastering}
+Julian Schrittwieser, Ioannis Antonoglou, Thomas Hubert, Karen Simonyan,
+  Laurent Sifre, Simon Schmitt, Arthur Guez, Edward Lockhart, Demis Hassabis,
+  Thore Graepel, et~al.
+\newblock Mastering atari, go, chess and shogi by planning with a learned
+  model.
+\newblock {\em Nature}, 588(7839):604--609, 2020.
+
+\bibitem{schulman2015high}
+John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan, and Pieter
+  Abbeel.
+\newblock High-dimensional continuous control using generalized advantage
+  estimation.
+\newblock {\em arXiv preprint arXiv:1506.02438}, 2015.
+
+\bibitem{silver2018general}
+David Silver, Thomas Hubert, Julian Schrittwieser, Ioannis Antonoglou, Matthew
+  Lai, Arthur Guez, Marc Lanctot, Laurent Sifre, Dharshan Kumaran, Thore
+  Graepel, et~al.
+\newblock A general reinforcement learning algorithm that masters chess, shogi,
+  and go through self-play.
+\newblock {\em Science}, 362(6419):1140--1144, 2018.
+
+\bibitem{vinyals2019grandmaster}
+Oriol Vinyals, Igor Babuschkin, Wojciech~M Czarnecki, Micha{\"e}l Mathieu,
+  Andrew Dudzik, Junyoung Chung, David~H Choi, Richard Powell, Timo Ewalds,
+  Petko Georgiev, et~al.
+\newblock Grandmaster level in starcraft ii using multi-agent reinforcement
+  learning.
+\newblock {\em Nature}, 575(7782):350--354, 2019.
+
+\bibitem{vinyals2015pointer}
+Oriol Vinyals, Meire Fortunato, and Navdeep Jaitly.
+\newblock Pointer networks.
+\newblock In {\em Advances in Neural Information Processing Systems (NeurIPS)},
+  volume~28, 2015.
+
+\end{thebibliography}
